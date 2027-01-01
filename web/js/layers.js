@@ -138,9 +138,9 @@
     /** 조제 업무 길잡이({title, note, steps:[{n,t,d,ids}], base:{t,d,ids}}) — 이미 수록한 약사법 항목 id 를 업무 흐름 순으로 이은 안내. 없으면 null. */
     lawFlow() { return this.law && this.law.flow ? this.law.flow : null; }
     /** 시행 상태를 오늘(또는 today='YYYY-MM-DD') 기준으로 풀어 준다.
-     *  kind: cur(현행) · chg(현행이며 개정이 예정됨) · new(시행 예정 신설). 시행일(upcoming_effective)이 지났으면 passed=true — 그때는 법제처 현행본으로 다시 확인해야 한다. */
+     *  kind: cur(현행) · chg(현행이며 개정이 예정됨) · new(시행 예정 신설). 시행일(항목의 eff, 없으면 메타의 upcoming_effective)이 지났으면 passed=true — 그때는 법제처 현행본으로 다시 확인해야 한다. */
     lawStatus(e, today) {
-      const eff = (this.lawMeta && this.lawMeta.upcoming_effective) || '';
+      const eff = e.eff || (this.lawMeta && this.lawMeta.upcoming_effective) || '';
       if (!today) { const d = new Date(); today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
       const passed = !!eff && today >= eff;
       if (e.st === 'chg') return { kind: 'chg', passed, eff, tone: passed ? 'draft' : 'info', label: passed ? `${eff} 개정 시행(현행본 확인 필요)` : `현행 · ${eff} 개정 예정` };

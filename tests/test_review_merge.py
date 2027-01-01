@@ -37,7 +37,7 @@ ok('항목: 순서·번호가 약사 확인용 대조 시트(CSV)의 번호와 �
    all(r[0] == i['no'] and (r[2], r[3], r[4]) == (i['en'], i['ko'], i.get('b', '')) for r, i in zip(nr, NAMES)) and all(r[0] == i['no'] and (r[2], r[3], r[6]) == (i['a'], i['t'], i['pl']) for r, i in zip(lr, LAW)))
 ok('항목: art_key 가 대조 시트 도구와 같은 규칙', all(RL.art_key(a) == MCS.art_key(a) for a in ('제2조 제1호', '제2조의2 제1항', '제23조의2', '제83조의5', '제24조 제4항')))
 ok('항목: 같은 자료면 같은 결과(결정적) · 범위 해시가 12자리 16진수', json.dumps(RL.build_items(DATA), sort_keys=True) == json.dumps(IT, sort_keys=True) and all(re.fullmatch(r'[0-9a-f]{12}', s['hash']) for s in IT['scopes'].values()))
-ok('항목: 약사법 범위에 시행 예정일(eff)이 있고 항목마다 시행 상태 코드(cur·chg·new)가 있음', IT['scopes']['law']['eff'] == '2026-11-12' and {i['st'] for i in LAW} <= {'cur', 'chg', 'new'})
+ok('항목: 약사법 범위에 시행 예정일(eff)이 있고 항목마다 시행 상태 코드(cur·chg·new)가 있음', IT['scopes']['law']['eff'] == '2027-04-21' and all(i.get('eff') for i in LAW if i['st'] != 'cur') and {i['st'] for i in LAW} <= {'cur', 'chg', 'new'})
 
 tmp = tempfile.mkdtemp()
 def data_copy(sub, mut=None):

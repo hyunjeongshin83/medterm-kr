@@ -167,6 +167,21 @@ function mergeDry(text, name, extra = []) {
     noErr('판정·내보내기', page); await ctx.close();
   }
 
+  /* ───── 3-2. AI 1차 검토(참고 의견) · 공유로 보내기 · 바로 제출하기 ───── */
+  {
+    const { ctx, page } = await open(browser, 390, 844, { hash: 'review', mobile: true, touch: true });
+    await page.waitForSelector('[data-review-work]');
+    const AI = BASE.ai.items.names; const same = NAMES.find((i) => AI[i.id].v === 'ok').id; const odd = NAMES.find((i) => AI[i.id].v !== 'ok').id;
+    ck('AI 의견: 약사가 판정하기 전에는 하나도 보이지 않음(먼저 보고 끌려가지 않게)', (await page.locator('[data-review-ai]').count()) === 0);
+    await page.check(`#rv-${same}-ok`); await page.check(`#rv-${odd}-ok`);
+    const s1 = sq(await page.locator(`[data-review-item="${same}"] [data-review-ai]`).innerText()); const s2 = sq(await page.locator(`[data-review-item="${odd}"] [data-review-ai]`).innerText());
+    ck('AI 의견: 판정한 항목 둘에만 나오고, 판정이 다르면 다르다고 알림', (await page.locator('[data-review-ai]').count()) === 2 && s1.includes(AI[same].why.slice(0, 15)) && !s1.includes('판정과 다릅니다') && s2.includes('약사님 판정과 다릅니다'), { s1, s2 });
+    await page.getByRole('button', { name: /^AI와 다른 것만/ }).click();
+    ck('"AI와 다른 것만": 다르게 판정한 한 항목만 남음', (await page.locator('[data-review-item]').count()) === 1 && JSON.stringify(await overflow(page)) === '{"doc":0,"center":0}');
+    ck('받을 곳을 정하지 않은 판에는 "바로 제출하기"가 없음', (await page.getByRole('button', { name: '바로 제출하기' }).count()) === 0);
+    noErr('AI 의견', page); await ctx.close();
+  }
+
   /* ───── 4. 약사법 범위 · 키보드 · 다음 항목 · 목록 보기 ───── */
   {
     const { ctx, page } = await open(browser, 1280, 900, { hash: 'review' });

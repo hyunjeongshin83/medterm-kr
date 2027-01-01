@@ -34,6 +34,7 @@ VERDICTS = ('ok', 'diff', 'unsure')
 REFS = ('health.kr', 'mfds', 'book', 'law', 'other')
 SCOPE_LABEL = {'names': '성분 한글명·국내 상품명', 'law': '약사법 쉬운 풀이'}
 STORE_NAME = 'pharmacist_reviews.json'
+AI_NAME = 'ai_prereview.json'        # AI 1차 검토(참고 의견) — tools/ai_prereview.py 가 만든다
 MAX_NAME, MAX_ORG, MAX_NOTE, MAX_OTHER = 40, 80, 300, 80
 MAX_FILE_BYTES = 1_000_000
 
@@ -82,8 +83,8 @@ def build_items(data_dir):
         laws = []
         for i, e in enumerate(sorted(law['e'], key=lambda e: art_key(e['a'])), 1):
             ex, exn = e.get('ex', ''), e.get('exn', '')
-            laws.append({'id': 'L-' + e['id'].split(':', 1)[1].replace(':', '_'), 'no': i, 'a': e['a'], 't': e['t'], 'g': groups.get(e['g'], e['g']), 'ex': ex, 'exn': exn, 'pl': e['pl'], 'st': e['st'],
-                         'h': _h(['law', e['a'], e['t'], ex, exn, e['pl'], e['st']])})
+            laws.append({'id': 'L-' + e['id'].split(':', 1)[1].replace(':', '_'), 'no': i, 'a': e['a'], 't': e['t'], 'g': groups.get(e['g'], e['g']), 'ex': ex, 'exn': exn, 'pl': e['pl'], 'st': e['st'], **({'eff': e['eff']} if e.get('eff') else {}),
+                         'h': _h(['law', e['a'], e['t'], ex, exn, e['pl'], e['st']] + ([e['eff']] if e.get('eff') else []))})
         items['law'] = laws
         scopes['law'] = {'label': SCOPE_LABEL['law'], 'n': len(laws), 'eff': law['meta'].get('upcoming_effective', '')}
     for sid, lst in items.items():
@@ -293,12 +294,35 @@ def compute_status(items, store):
     return {'scopes': out, 'asof': asof}
 
 
+# ── AI 1차 검토(참고 의견) ──
+def load_ai(path, items):
+    """data/review/ai_prereview.json 에서 지금 내용과 맞는(같은 h) 의견만 골라 {'meta', 'items': {범위: {항목 id: {'v','why'}}}, 'stale': n} 로 돌려준다. 파일이 없으면 None.
+    AI 의견은 약사의 판정이 아니다: 현황(2·3단계) 계산에 절대 쓰지 않는다(compute_status 는 이 자료를 받지 않는다)."""
+    if not os.path.exists(path):
+        return None
+    ai = _load(path)
+    out, stale = {}, 0
+    for sid, lst in items['items'].items():
+        cur, got = {it['id']: it['h'] for it in lst}, {}
+        for iid, a in ai.get('items', {}).get(sid, {}).items():
+            if cur.get(iid) == a.get('h'):
+                got[iid] = {'v': a['v'], 'why': a['why']}
+            else:
+                stale += 1
+        out[sid] = got
+    return {'meta': ai['meta'], 'items': out, 'stale': stale}
+
+
 def app_payload(data_dir):
     """앱에 담을 덩어리(window.MEDTERM_REVIEW): 항목·범위·현황. 자료 폴더의 review/pharmacist_reviews.json 이 없으면 ‘아직 아무도 안 함’."""
     items = build_items(data_dir)
     store = load_store(os.path.join(data_dir, 'review', STORE_NAME))
     st = compute_status(items, store)
-    return {'schema': 1, 'scopes': items['scopes'], 'items': items['items'], 'status': st['scopes'], 'asof': st['asof']}
+    out = {'schema': 1, 'scopes': items['scopes'], 'items': items['items'], 'status': st['scopes'], 'asof': st['asof']}
+    ai = load_ai(os.path.join(data_dir, 'review', AI_NAME), items)
+    if ai:
+        out['ai'] = {'made': ai['meta']['made'], 'items': ai['items']}
+    return out
 
 
 # ── 저장 자료 점검(--check) ──

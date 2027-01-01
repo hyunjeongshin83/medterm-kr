@@ -1,7 +1,7 @@
 // 약사 검수 참여(검수 2·3단계) — 화면 쪽 자료 읽기 · 이 기기에 판정 보관 · 확인서 내보내기·불러오기.
 // 검수 항목과 현황은 빌드가 담은 window.MEDTERM_REVIEW(build/review_lib.py 가 계산)에서 읽는다. 이 파일은 현황을 계산하지 않는다:
 // 약사가 이 화면에서 만든 확인서는 운영자가 약사 면허를 따로 확인해 병합 도구(tools/merge_pharmacist_reviews.py)로 합친 뒤 다음 빌드에서 현황에 나타난다.
-// 곧, 앱 안에서 스스로 ‘검수 완료’를 만들 길이 없다. 네트워크 요청도 없다(서버로 보내는 것이 없고, 약사가 파일을 직접 전달한다).
+// 곧, 앱 안에서 스스로 ‘검수 완료’를 만들 길이 없다. 네트워크 요청은 ‘바로 제출하기’를 약사가 누를 때 한 번뿐이고, 받을 곳(web-react/submit.json)을 정하지 않은 판에는 그 단추가 없다.
 import { layers } from './mt.js';
 import { APP_VERSION } from './version.js';
 
@@ -176,6 +176,41 @@ export async function copyText(text, getBox) {
     if (box) { box.focus(); box.select(); if (document.execCommand && document.execCommand('copy')) return true; }
   } catch (e) { /* 무시 */ }
   return false;
+}
+
+/* ── 공유로 보내기: 휴대폰의 공유 창(카카오톡·메일 등)으로 확인서 파일을 넘긴다. 어디로 보낼지는 약사가 고른다. ── */
+const shareFile = (name, text) => new File([text], name.replace(/\.json$/, '.txt'), { type: 'text/plain' }); // 공유 창은 .json 을 받지 않는 곳이 많아 .txt 로 넘긴다(내용은 같고, 불러오기·병합 도구는 내용만 본다)
+export function canShare() {
+  try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files: [shareFile('a.json', '{}')] })); } catch (e) { return false; }
+}
+/** 'sent' 공유 창으로 넘김 · 'cancel' 약사가 닫음 · 'fail' 못 함 */
+export async function shareOut(name, text) {
+  try { await navigator.share({ files: [shareFile(name, text)], title: 'MedTerm-KR 약사 검수 확인서' }); return 'sent'; } catch (e) { return e && e.name === 'AbortError' ? 'cancel' : 'fail'; }
+}
+
+/* ── 바로 제출하기: 받을 곳이 정해진 판에서만. 참여 코드(면허를 확인한 약사에게 운영자가 드림)와 확인서를 한 번 보낸다. ── */
+// eslint-disable-next-line no-undef
+const SUBMIT = typeof __SUBMIT__ !== 'undefined' ? __SUBMIT__ : null;
+export const submitOn = () => !!(SUBMIT && SUBMIT.url && SUBMIT.key);
+const SUBMIT_ERR = { code: '참여 코드가 맞지 않습니다. MedIT에서 받은 코드를 다시 확인해 주세요.', limit: '오늘 보낼 수 있는 횟수를 넘었습니다. 내일 다시 보내 주세요.', format: '확인서 형식이 맞지 않아 받지 못했습니다. ‘파일로 저장’해서 보내 주세요.' };
+export async function submitReview(code, obj) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(`${SUBMIT.url}/rest/v1/rpc/medterm_submit_review`, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', apikey: SUBMIT.key }, body: JSON.stringify({ code: clean(code, 40), payload: obj }) });
+    const j = await r.json().catch(() => null);
+    if (r.ok && j && j.ok === true) return { ok: true, id: String(j.id || '') };
+    return { ok: false, msg: SUBMIT_ERR[j && j.error] || '받는 곳에서 오류가 났습니다. 잠시 뒤 다시 누르거나 ‘파일로 저장’해서 보내 주세요.' };
+  } catch (e) {
+    return { ok: false, msg: '보내지 못했습니다. 인터넷 연결을 확인하거나 ‘파일로 저장’해서 보내 주세요.' };
+  } finally { clearTimeout(t); }
+}
+
+/* ── AI 1차 검토: 약사가 판정한 뒤에만 보여 줄 참고 의견(빌드가 지금 내용과 맞는 것만 담는다). 현황에는 세지 않는다. ── */
+export function aiOpinion(R, scope, id) {
+  const m = R && R.ai && R.ai.items && R.ai.items[scope];
+  const a = m && Object.prototype.hasOwnProperty.call(m, id) ? m[id] : null;
+  return a && VSET.has(a.v) && typeof a.why === 'string' ? a : null;
 }
 
 /* ── 불러오기: 이 앱이 내보낸 확인서(진행 상황) 글을 읽어 판정을 합친다. 확인서 동의(attested)는 가져오지 않는다(내보낼 때마다 다시 표시). ── */

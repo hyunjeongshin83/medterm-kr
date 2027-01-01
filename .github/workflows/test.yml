@@ -1,0 +1,28 @@
+# 자료·도구·화면 점검. PR 을 올리거나 고칠 때와 손으로 돌릴 때만 돈다.
+name: test
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web-react/package-lock.json }
+      - name: 자료와 도구 점검
+        run: |
+          python3 build/law_build.py --check-only
+          for t in test_ai_prereview test_review_merge test_review_tools test_names_check; do python3 -I tests/$t.py; done
+          for t in law_check data_check layers_check; do node tests/$t.js; done
+      - name: 화면 만들기
+        working-directory: web-react
+        run: npm ci && npm run build && npm install --no-save playwright@1.61.0 && npx playwright install --with-deps chromium
+      - name: 올린 화면이 이번 빌드와 같은지
+        run: git diff --stat --exit-code
+      - name: 실제 브라우저 점검
+        working-directory: web-react
+        run: npm test

@@ -2,14 +2,14 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { layers } from '../lib/mt.js';
 import { scrollToCard } from '../lib/scroll.js';
 import {
-  MAX, REFS, VERDICTS, availableScopes, buildExport, clearStore, copyText, exportFileName, exportProblems, exportText, getReview, liveAnswers, loadStore, nextTodo, parseImport, saveAsFile, saveStore, tally,
+  MAX, REFS, VERDICTS, aiOpinion, availableScopes, buildExport, canShare, clearStore, copyText, exportFileName, exportProblems, exportText, getReview, liveAnswers, loadStore, nextTodo, parseImport, saveAsFile, saveStore, shareOut, submitOn, submitReview, tally,
 } from '../lib/review.js';
 import { Badge, Btn, Card, INPUT_CLS, cx } from './ui.jsx';
 import { nf } from './ExtParts.jsx';
 
 /* 약사 검수 참여: 약사 면허가 있는 분이 성분 한글명·상품명(60)과 약사법 쉬운 풀이(53)를 항목마다 ‘맞다·다르다·모르겠다’로 표시하고,
    ‘확인서’ 파일을 내보내 운영자에게 보낸다. 운영자가 약사 면허를 따로 확인해 합친 뒤 다음 판의 ‘검수 상태’에 반영된다.
-   이 화면은 서버로 아무것도 보내지 않으며(약사가 파일을 직접 전달), 스스로 ‘검수 완료’를 표시하지 않는다(현황 계산은 빌드가 한다 → build/review_lib.py). 입력은 이 기기의 브라우저에만 저장한다. */
+   약사가 ‘바로 제출하기’를 누를 때 말고는 서버로 아무것도 보내지 않으며(받을 곳을 정하지 않은 판에는 그 단추도 없다), 스스로 ‘검수 완료’를 표시하지 않는다(현황 계산은 빌드가 한다 → build/review_lib.py). 입력은 이 기기의 브라우저에만 저장한다. */
 
 function Pill({ on, children, ...rest }) {
   return (
@@ -43,7 +43,7 @@ const QUESTION = (scope, it) => (scope === 'law' ? '원문과 비교해 이 쉬�
 
 function ItemBody({ it, scope }) {
   if (scope === 'law') {
-    const stt = layers && layers.hasLaw ? layers.lawStatus({ st: it.st }) : null;
+    const stt = layers && layers.hasLaw ? layers.lawStatus({ st: it.st, eff: it.eff }) : null;
     return (
       <>
         <p className="text-body"><b>{it.t}</b> <span className="text-small text-mut">· 약사법 {it.a} · {it.g}</span></p>
@@ -61,7 +61,7 @@ function ItemBody({ it, scope }) {
                 <blockquote lang="ko" className="mt-1 rounded-lg border-l-4 border-pri bg-bg px-3 py-2 text-small leading-relaxed text-ink">{it.exn}</blockquote>
               </>
             )}
-            <p className="mt-1.5 text-caption text-mut">법제처 약사법 출력본에서 옮긴 짧은 발췌입니다. ‘…’는 중간 생략이니 조문 전체를 열어 비교해 주세요.</p>
+            <p className="mt-1.5 text-caption text-mut">법제처 약사법 현행본에서 옮긴 짧은 발췌입니다. ‘…’는 중간 생략이니 조문 전체를 열어 비교해 주세요.</p>
           </div>
         </details>
       </>
@@ -77,7 +77,9 @@ function ItemBody({ it, scope }) {
   );
 }
 
-const ItemCard = memo(function ItemCard({ it, scope, a, onVerdict, onNote }) {
+const V_LABEL = Object.fromEntries(VERDICTS);
+
+const ItemCard = memo(function ItemCard({ it, scope, a, ai, onVerdict, onNote }) {
   const v = a ? a.v : '';
   return (
     <li id={`rv-${it.id}`} data-review-item={it.id} data-verdict={v} className="rounded-xl border border-line bg-surface p-3 shadow-card">
@@ -98,6 +100,11 @@ const ItemCard = memo(function ItemCard({ it, scope, a, onVerdict, onNote }) {
             <textarea id={`rv-${it.id}-m`} rows={2} maxLength={MAX.note} value={(a && a.m) || ''} onChange={(e) => onNote(it, e.target.value)} className={cx(INPUT_CLS, 'mt-1')} />
           </div>
         )}
+        {v && ai && (
+          <p data-review-ai={ai.v} className="mt-2 rounded-lg border border-line bg-bg px-3 py-2 text-small text-ink">
+            <b>AI 의견: {V_LABEL[ai.v]}</b>{ai.v !== v && <span className="font-semibold text-warn"> · 약사님 판정과 다릅니다</span>}<br />{ai.why}
+          </p>
+        )}
       </fieldset>
     </li>
   );
@@ -114,6 +121,10 @@ function Work({ R, scopes, onClose }) {
   const [askClear, setAskClear] = useState(false);
   const [paste, setPaste] = useState('');
   const [impMsg, setImpMsg] = useState('');
+  const [code, setCode] = useState('');
+  const [agree, setAgree] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [shareOk] = useState(canShare);
   const boxRef = useRef(null);
   const lastRef = useRef('');
 
@@ -123,7 +134,9 @@ function Work({ R, scopes, onClose }) {
   const { live, stale } = liveAnswers(R, sc, st.ans[sc]);
   const T = tally(items, live);
   const pct = T.n ? Math.round((T.done / T.n) * 100) : 0;
-  const shown = filter === 'issue' ? items.filter((it) => live[it.id] && live[it.id].v !== 'ok') : items;
+  const aiDiff = items.filter((it) => { const o = live[it.id] && aiOpinion(R, sc, it.id); return o && o.v !== live[it.id].v; });
+  const hasAi = items.some((it) => aiOpinion(R, sc, it.id));
+  const shown = filter === 'ai' ? aiDiff : filter === 'issue' ? items.filter((it) => live[it.id] && live[it.id].v !== 'ok') : items;
 
   const onVerdict = useCallback((it, v) => {
     lastRef.current = it.id;
@@ -156,6 +169,20 @@ function Work({ R, scopes, onClose }) {
     });
   };
 
+  const doSubmit = () => {
+    const p = exportProblems(R, sc, st);
+    if (!st.att) p.push('위의 확인서 동의에 표시해 주세요.');
+    if (!code.trim()) p.push('MedIT에서 받은 참여 코드를 적어 주세요.');
+    if (!agree) p.push('이름·소속을 보내는 데 동의해 주세요.');
+    setProbs(p); setMsg('');
+    if (p.length || sending) return;
+    setSending(true);
+    submitReview(code, buildExport(R, sc, st)).then((r) => {
+      setSending(false);
+      setMsg(r.ok ? `제출했습니다${r.id ? ` (접수 번호 ${r.id})` : ''}. MedIT가 확인한 뒤 다음 판의 ‘검수 상태’에 반영합니다.` : r.msg);
+    });
+  };
+
   const doExport = (how) => {
     const p = exportProblems(R, sc, st);
     setProbs(p);
@@ -166,7 +193,9 @@ function Work({ R, scopes, onClose }) {
     const memos = Object.values(obj.answers).filter((a) => a.m).length;
     setExp({ text, name, n: Object.keys(obj.answers).length, memos, attested: obj.attested });
     const fail = (t) => { setMsg(t); requestAnimationFrame(() => { const b = boxRef.current; if (b) { b.focus(); b.select(); } }); };
-    if (how === 'file') {
+    if (how === 'share') {
+      shareOut(name, text).then((r) => setMsg(r === 'sent' ? '공유 창으로 넘겼습니다. 보낸 대화방이나 메일에서 잘 갔는지 확인해 주세요.' : r === 'cancel' ? '공유를 닫았습니다. 아직 보내지 않았습니다.' : '공유하지 못했습니다. ‘파일로 저장’이나 ‘복사하기’를 눌러 주세요.'));
+    } else if (how === 'file') {
       if (saveAsFile(name, text)) setMsg(`파일 저장을 시작했습니다(${name}). 저장 창이 뜨지 않았다면 ‘복사하기’를 누르거나 아래 글을 직접 복사해 주세요.`);
       else fail('파일로 저장하지 못했습니다. ‘복사하기’를 누르거나 아래 글을 모두 선택해 복사해 주세요.');
     } else {
@@ -249,7 +278,7 @@ function Work({ R, scopes, onClose }) {
       </fieldset>
 
       <Step n={3}>항목마다 판정</Step>
-      <p className="text-small text-mut">약학정보원·약학정보 책 등은 약사님이 직접 열어 대조해 주세요. 그 글을 이 화면에 옮겨 적거나 붙여 넣지는 말아 주세요(‘다르다’의 메모도 요지만).</p>
+      <p className="text-small text-mut">약학정보원·약학정보 책 등은 약사님이 직접 열어 대조해 주세요. 그 글을 이 화면에 옮겨 적거나 붙여 넣지는 말아 주세요(‘다르다’의 메모도 요지만).{hasAi ? ' 약사님이 먼저 판정하시면 그 아래에 AI 의견이 참고로 나옵니다. AI 의견은 검수로 세지 않습니다.' : ''}</p>
       <div className="mt-2 rounded-xl border border-line bg-bg px-3 py-2">
         <p data-review-progress="" role="status" aria-live="polite" className="text-base">
           <b>판정 {nf(T.done)}/{nf(T.n)}</b> <span className="text-mut">· 맞다 {nf(T.ok)} · 다르다 {nf(T.diff)} · 모르겠다 {nf(T.unsure)}</span>
@@ -262,18 +291,30 @@ function Work({ R, scopes, onClose }) {
         <div role="group" aria-label="목록 보기" className="flex flex-wrap gap-2">
           <Pill on={filter === 'all'} onClick={() => setFilter('all')}>전체 {nf(items.length)}</Pill>
           <Pill on={filter === 'issue'} onClick={() => setFilter('issue')}>다르다·모르겠다만 {nf(T.diff + T.unsure)}</Pill>
+          {hasAi && <Pill on={filter === 'ai'} onClick={() => setFilter('ai')}>AI와 다른 것만 {nf(aiDiff.length)}</Pill>}
         </div>
       </div>
       {shown.length === 0
-        ? <p className="mt-3 text-small text-mut">‘다르다’나 ‘모르겠다’로 표시한 항목이 아직 없습니다.</p>
-        : <ol data-review-items="" className="mt-3 grid gap-2">{shown.map((it) => <ItemCard key={it.id} it={it} scope={sc} a={live[it.id] || null} onVerdict={onVerdict} onNote={onNote} />)}</ol>}
+        ? <p className="mt-3 text-small text-mut">{filter === 'ai' ? '약사님 판정과 AI 의견이 다른 항목이 아직 없습니다.' : '‘다르다’나 ‘모르겠다’로 표시한 항목이 아직 없습니다.'}</p>
+        : <ol data-review-items="" className="mt-3 grid gap-2">{shown.map((it) => <ItemCard key={it.id} it={it} scope={sc} a={live[it.id] || null} ai={aiOpinion(R, sc, it.id)} onVerdict={onVerdict} onNote={onNote} />)}</ol>}
 
       <Step n={4}>확인서 내보내기</Step>
       <Check id="rv-att" checked={st.att} onChange={(on) => update((s) => ({ ...s, att: on }))} hint="표시하지 않으면 ‘진행 상황 파일’이 됩니다. 진행 상황 파일은 2단계(약사 확인)에는 쓰이지만 3단계(약사 검수 완료)에는 쓰이지 않습니다.">
         저는 약사로서 위 판정을 확인했으며, 이 판정이 ‘약사 검수’ 기록(3단계)에 쓰이는 것에 동의합니다.
       </Check>
+      {submitOn() && (
+        <div data-review-submit="" className="mt-2 rounded-xl border border-line bg-bg px-3 py-3">
+          <label htmlFor="rv-code" className="block text-small-bold text-ink">참여 코드 <span className="font-normal text-mut">(MedIT가 면허를 확인한 뒤 드린 코드)</span></label>
+          <input id="rv-code" type="text" autoComplete="off" spellCheck={false} maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} className={cx(INPUT_CLS, 'mt-1')} />
+          <Check id="rv-agree" checked={agree} onChange={setAgree} hint="받는 곳: MedIT · 쓰는 일: 약사 검수 기록 합치기 · 보관: 합친 뒤 지움(공개에 동의한 이름·소속만 남음). 동의하지 않아도 아래 ‘파일로 저장’으로 참여할 수 있습니다.">
+            이름·소속·판정·메모를 MedIT에 보내는 데 동의합니다.
+          </Check>
+          <div className="mt-1"><Btn onClick={doSubmit} disabled={sending}>{sending ? '보내는 중…' : '바로 제출하기'}</Btn></div>
+        </div>
+      )}
       <div className="mt-2 flex flex-wrap gap-2">
-        <Btn onClick={() => doExport('file')}>파일로 저장(.json)</Btn>
+        {shareOk && <Btn variant="secondary" onClick={() => doExport('share')}>공유로 보내기</Btn>}
+        <Btn variant={submitOn() ? 'secondary' : undefined} onClick={() => doExport('file')}>파일로 저장(.json)</Btn>
         <Btn variant="secondary" onClick={() => doExport('copy')}>복사하기</Btn>
       </div>
       {probs.length > 0 && (
@@ -295,7 +336,7 @@ function Work({ R, scopes, onClose }) {
 
       <Step n={5}>이어서 하기 · 불러오기 · 지우기</Step>
       <p className="text-small text-mut" data-review-saved="">
-        {saved ? '입력한 내용은 자동으로 이 기기의 브라우저에 저장되어, 다시 열면 이어서 할 수 있습니다. 서버로는 보내지 않습니다.' : '이 브라우저는 저장을 막고 있어 이 창을 닫으면 입력이 지워집니다. 중간에 ‘파일로 저장’이나 ‘복사하기’로 진행 상황 파일을 만들어 두세요.'}
+        {saved ? '입력한 내용은 자동으로 이 기기의 브라우저에 저장되어, 다시 열면 이어서 할 수 있습니다. ' + (submitOn() ? '‘바로 제출하기’를 누르기 전에는 서버로 보내지 않습니다.' : '서버로는 보내지 않습니다.') : '이 브라우저는 저장을 막고 있어 이 창을 닫으면 입력이 지워집니다. 중간에 ‘파일로 저장’이나 ‘복사하기’로 진행 상황 파일을 만들어 두세요.'}
         {' '}공용 컴퓨터라면 끝낸 뒤 꼭 ‘이 기기에서 모두 지우기’를 눌러 주세요.
       </p>
       <details className="mt-1 rounded-xl border border-line bg-surface px-3" data-review-import="">
@@ -349,7 +390,7 @@ export function PharmacistSection({ req = 0 }) {
       </p>
       <ol className="mb-2 list-decimal pl-5 text-base">
         <li className="my-1">이 화면에서 항목마다 판정합니다. 약학정보원이나 약학정보 책은 약사님이 직접 열어 대조해 주세요.</li>
-        <li className="my-1">‘확인서’ 파일을 저장하거나 복사해 이 앱을 알려 드린 MedIT 담당자에게 보내 주세요. 이 화면은 서버로 아무것도 보내지 않습니다.</li>
+        <li className="my-1">{submitOn() ? '‘바로 제출하기’를 누르거나, ‘확인서’ 파일을 저장해 이 앱을 알려 드린 MedIT 담당자에게 보내 주세요. 누르기 전에는 서버로 아무것도 보내지 않습니다.' : '‘확인서’ 파일을 저장하거나 복사해 이 앱을 알려 드린 MedIT 담당자에게 보내 주세요. 이 화면은 서버로 아무것도 보내지 않습니다.'}</li>
         <li className="my-1">MedIT가 약사 면허를 따로 확인한 뒤 확인서를 합칩니다. 합친 다음 판의 ‘검수 상태’에 반영되며, 그 전에는 ‘검수 상태’가 바뀌지 않습니다.</li>
       </ol>
       <p className="mb-2 text-small text-mut">이름·소속은 공개에 동의하신 경우에만 ‘검수 상태’에 나옵니다. 면허번호와 연락처는 받지 않고, ‘다르다’의 메모는 저장소에 보관하지 않고 MedIT 담당자만 읽습니다.</p>

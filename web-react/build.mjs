@@ -34,6 +34,14 @@ const EXT_JS = existsSync(path.join(JS_DIR, 'medterm-ext-data.js')) ? ['medterm-
 const NEW_JS = ['medterm-new-data.js', 'medterm-products-data.js', 'medterm-law-data.js', 'medterm-review-data.js'].filter((f) => existsSync(path.join(JS_DIR, f)));
 const LAYERS_JS = existsSync(path.join(JS_DIR, 'layers.js')) ? ['layers.js'] : [];
 
+// 약사 검수 ‘바로 제출하기’가 보낼 곳(submit.json 의 url·key). 비어 있으면 단추를 만들지 않고 이전처럼 외부 요청이 없다.
+// 브라우저에 그대로 담기는 값이라 공개용 키(sb_publishable_…)만 받는다. 비밀 키(sb_secret_…·service_role)는 빌드를 멈춘다.
+const SUBMIT = JSON.parse(read(ROOT, 'submit.json'));
+if (SUBMIT.url || SUBMIT.key) {
+  if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SUBMIT.url)) throw new Error('submit.json 의 url 은 https://<프로젝트>.supabase.co 꼴이어야 합니다');
+  if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(SUBMIT.key)) throw new Error('submit.json 의 key 에는 공개용 키(sb_publishable_…)만 넣습니다');
+}
+
 /* 1) 토큰 → CSS 변수 (라이트 기본, 다크는 시스템 설정 또는 data-theme="dark") */
 const t = JSON.parse(read(ROOT, 'tokens.json'));
 const rgba = ([r, g, b, a]) => `rgba(${r},${g},${b},${a})`;
@@ -77,7 +85,8 @@ async function bundle(enableProxy, surface) {
     entryPoints: [path.join(ROOT, 'src', 'main.jsx')],
     bundle: true, minify: true, format: 'iife', platform: 'browser', target: ['chrome100', 'safari15', 'firefox100'],
     jsx: 'automatic', write: false, legalComments: 'eof', logLevel: 'warning',
-    define: { 'process.env.NODE_ENV': '"production"', __ENABLE_PROXY__: String(enableProxy), __SURFACE__: JSON.stringify(surface), __APP_VERSION__: JSON.stringify(VERSION), __EDITION__: JSON.stringify(EDITION) },
+    define: { 'process.env.NODE_ENV': '"production"', __ENABLE_PROXY__: String(enableProxy), __SURFACE__: JSON.stringify(surface), __APP_VERSION__: JSON.stringify(VERSION), __EDITION__: JSON.stringify(EDITION),
+      __SUBMIT__: JSON.stringify(SUBMIT.url && ['web', 'pwa'].includes(surface) ? { url: SUBMIT.url, key: SUBMIT.key } : null) }, // 공유 페이지·안드로이드 앱(인터넷 권한 없음)에는 넣지 않는다
   });
   return r.outputFiles[0].text;
 }
