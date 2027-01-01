@@ -86,7 +86,7 @@ async function bundle(enableProxy, surface) {
     bundle: true, minify: true, format: 'iife', platform: 'browser', target: ['chrome100', 'safari15', 'firefox100'],
     jsx: 'automatic', write: false, legalComments: 'eof', logLevel: 'warning',
     define: { 'process.env.NODE_ENV': '"production"', __ENABLE_PROXY__: String(enableProxy), __SURFACE__: JSON.stringify(surface), __APP_VERSION__: JSON.stringify(VERSION), __EDITION__: JSON.stringify(EDITION),
-      __SUBMIT__: JSON.stringify(SUBMIT.url && ['web', 'pwa'].includes(surface) ? { url: SUBMIT.url, key: SUBMIT.key } : null) }, // 공유 페이지·안드로이드 앱(인터넷 권한 없음)에는 넣지 않는다
+      __SUBMIT__: JSON.stringify(SUBMIT.url && ['web', 'pwa'].includes(surface) ? { url: SUBMIT.url, key: SUBMIT.key, talk: SUBMIT.talk === true } : null) }, // 공유 페이지·안드로이드 앱(인터넷 권한 없음)에는 넣지 않는다
   });
   return r.outputFiles[0].text;
 }

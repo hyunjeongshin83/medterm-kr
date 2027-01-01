@@ -15,7 +15,8 @@
 | `medterm_kr_products.json` | **국내 제품(품목)**(v1.3.0): 심평원 의약품표준코드 기준 제품 58,178건(전문·일반 구분, 업체, 성분 구성, ATC, 허가년월, 한약제제 추정 표시). 열(columnar) 구조로 압축 | `build/prod_build.py` |
 | `product_lexicon.json` | 국내 제품 탭의 **묶음(ATC 앞부분 기준) · 증상어 대응표 · 한약제제 이름 규칙 · 안내문**. 수기 초안(미검수) | 수기 |
 | `medterm_law.json` | **약사법 용어·기구**(초안 0.2.0, 현행본 기준): 약사법 본문에서 뽑은 53개 항목(정의 용어 20 · 조직·위원회 11 · 약국·조제 업무 16 · 제도·정보시스템 6; 개정 예정 2). 짧은 원문 발췌 + 쉬운 풀이(초안) + 시행 상태. 다른 자료와 이어지지 않는 독립 층 | `build/law_build.py` |
-| `review/pharmacist_reviews.json` | **약사 검수 기록**(v1.6.0): 약사가 앱에서 낸 확인서를 운영자가 면허 확인 후 합친 기록(판정·날짜·참고 자료 종류만, 메모·면허번호·연락처 없음). 지금은 비어 있음 | `tools/merge_pharmacist_reviews.py` |
+| `review/pharmacist_reviews.json` | **약사 검수 기록**(v1.6.0): 약사가 앱에서 낸 확인서를 운영자가 면허 확인 후 합친 기록(판정·날짜·이름 없는 의견·재심 답·토의 결론, 면허번호·연락처 없음). 지금은 비어 있음 | `tools/merge_pharmacist_reviews.py` |
+| `review/settings.json` | 한 항목을 확정하는 데 필요한 약사 수(`need`, 기본 2) | 손으로 고침 |
 | `review/ai_prereview.json` | **AI 1차 검토**(2027-01-01): 검수 항목 113개에 대한 AI의 참고 의견(맞다·다르다·모르겠다와 이유). 약사의 판정이 아니며 검수 2·3단계에 세지 않음 | `tools/ai_prereview.py` |
 | `medterm_ext_review_shared_cd.tsv` | 심평원 일반명코드 **앞 4자리**가 둘 이상의 항목에 걸린 60건 — 사람이 보는 단서이며 합치는 열쇠가 아님 | `tools/review_sheet.py --shared` |
 
@@ -164,7 +165,7 @@
 약사가 앱의 ‘약사 검수 참여’에서 낸 확인서를, **운영자가 약사 면허를 따로 확인한 뒤** `tools/merge_pharmacist_reviews.py` 로 합쳐 쌓는 기록입니다(절차: `docs/약사검수_참여_안내.md`). 지금은 **비어 있습니다**(아무도 판정하지 않음 — 모든 항목이 ‘약사 검수 전 초안’).
 
 - 구조: `meta`(형식 번호) · `reviewers`(검수자 번호 `P1`… → 공개에 동의한 경우에만 `name`·`affiliation`, 아니면 `{"public": false}` 만) · `reviews`(검수자 × 범위마다 `answers` — 항목 번호 → 판정 `v`(`ok`·`diff`·`unsure`)·항목 내용 표시 `h`·확인서 여부 `a`, 그리고 `refs`(참고한 자료 종류) · `updated` · `verified_on`(운영자가 면허를 확인한 날)).
-- 담지 않는 것: 약사의 **메모**(운영자 보고서에만 있음) · 면허번호 · 연락처 · 비공개 검수자의 이름·소속. `verified_on` 이 없는 기록은 현황에 세지 않습니다. 이 규칙은 `--check`(`python -I tools/merge_pharmacist_reviews.py --check`)와 `tests/test_review_merge.py` 가 지킵니다.
+- 담지 않는 것: 진행 상황 파일의 **의견**(운영자 보고서에만 있음) · 면허번호 · 연락처 · 비공개 검수자의 이름·소속. `verified_on` 이 없는 기록은 현황에 세지 않습니다. 이 규칙은 `--check`(`python -I tools/merge_pharmacist_reviews.py --check`)와 `tests/test_review_merge.py` 가 지킵니다.
 - 검수 범위 둘: `names`(성분 한글명 32 + 국내 상품명 28 = 60개) · `law`(약사법 쉬운 풀이 53개). 항목의 ‘내용 표시’(`h`)는 항목 내용에서 만든 값이라, 사전 내용을 고치면 이전 판정이 ‘다시 확인 필요’로 빠집니다.
 - 현황(2단계·3단계 도달 여부)은 `build/review_lib.py` 가 이 기록과 지금 자료로 계산해, `python3 build/make_bundle.py` 가 `web/js/medterm-review-data.js`(`window.MEDTERM_REVIEW`)로 만듭니다. 직접 고치지 않습니다. 공개용 축소판(`build/make_lite.py`)도 이 기록을 그대로 복사해 같은 현황을 담습니다.
 

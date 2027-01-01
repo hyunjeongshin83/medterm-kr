@@ -1,0 +1,4 @@
+{
+ "need": 2,
+ "note": "한 항목을 확정하는 데 필요한 약사 수(1~5). 바꾼 뒤 python3 build/make_bundle.py 와 웹 빌드를 다시 합니다."
+}

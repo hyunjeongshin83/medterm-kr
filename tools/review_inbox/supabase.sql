@@ -46,7 +46,7 @@ begin
   v_hash := encode(sha256(convert_to(upper(btrim(coalesce(code, ''))), 'UTF8')), 'hex');
   perform 1 from medterm_review.codes c where c.code_hash = v_hash and not c.revoked for update; -- 같은 코드의 동시 제출을 줄 세워 횟수를 바르게 센다
   if not found then return '{"ok": false, "error": "code"}'; end if;
-  if payload is null or octet_length(payload::text) > 200000 or jsonb_typeof(payload) <> 'object'
+  if payload is null or octet_length(payload::text) > 400000 or jsonb_typeof(payload) <> 'object'
      or payload->>'schema' is distinct from 'medterm-kr-review/1'
      or coalesce(payload->>'scope', '') not in ('names', 'law')
      or payload->'attested' is distinct from 'true'::jsonb
@@ -59,8 +59,8 @@ begin
   select jsonb_build_object(
     'schema', payload->'schema', 'scope', payload->'scope', 'scope_hash', payload->'scope_hash', 'app', payload->'app', 'created', payload->'created',
     'reviewer', jsonb_build_object('name', payload#>'{reviewer,name}', 'affiliation', payload#>'{reviewer,affiliation}', 'public', payload#>'{reviewer,public}', 'license_claimed', true),
-    'refs', payload->'refs', 'refs_other', payload->'refs_other', 'attested', true,
-    'answers', (select jsonb_object_agg(a.key, jsonb_strip_nulls(jsonb_build_object('v', a.value->'v', 'h', a.value->'h', 'c', a.value->'c', 'm', a.value->'m'))) from jsonb_each(payload->'answers') a)
+    'refs', payload->'refs', 'ways', coalesce(payload->'ways', '[]'::jsonb), 'refs_other', payload->'refs_other', 'attested', true,
+    'answers', (select jsonb_object_agg(a.key, jsonb_strip_nulls(jsonb_build_object('v', a.value->'v', 'h', a.value->'h', 'c', a.value->'c', 's', a.value->'s', 'w', a.value->'w', 'm', a.value->'m', 'd', a.value->'d'))) from jsonb_each(payload->'answers') a)
   ) into v_clean;
   insert into medterm_review.submissions (code_hash, scope, payload) values (v_hash, payload->>'scope', v_clean) returning id into v_id;
   return jsonb_build_object('ok', true, 'id', v_id);

@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(ROOT, 'build'))
 import review_lib as RL  # noqa: E402
 
 MAX_WHY = 200
+HOW = {'names': '심평원 약가마스터·위키데이터에서 뽑은 이름과 비교했습니다. 식약처 허가 정보는 보지 않았습니다.', 'law': '현행 약사법 조문(시행 2026-12-23)과 풀이를 문장마다 비교했습니다.'}
 V_KO = {'ok': '맞다', 'diff': '다르다', 'unsure': '모르겠다'}
 
 
@@ -68,7 +69,7 @@ def apply(answers, data_dir, made):
             raise RL.ReviewError(f'{iid}: v 는 {"/".join(RL.VERDICTS)} 중 하나여야 합니다')
         out[sid][iid] = {'h': h, 'v': a['v'], 'why': RL.clean_text(a.get('why'), MAX_WHY, f'{iid} 이유', required=True, one_line=False)}
     datetime.date.fromisoformat(made)
-    return {'meta': {'schema': 1, 'made': made, 'note': 'AI가 약사보다 먼저 읽고 남긴 참고 의견입니다. 약사의 판정이 아니며 검수 2·3단계에 세지 않습니다. 만든 법은 tools/ai_prereview.py 에 있습니다.'}, 'items': out}
+    return {'meta': {'schema': 1, 'made': made, 'how': HOW, 'note': 'AI가 약사보다 먼저 읽고 남긴 참고 의견입니다. 약사의 판정이 아니며 검수 2·3단계에 세지 않습니다. 만든 법은 tools/ai_prereview.py 에 있습니다.'}, 'items': out}
 
 
 def check(ai, data_dir):

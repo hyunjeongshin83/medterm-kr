@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { layers } from '../lib/mt.js';
 import { scrollToCard } from '../lib/scroll.js';
 import {
-  MAX, REFS, VERDICTS, aiOpinion, availableScopes, buildExport, canShare, checksFor, clearStore, copyText, exportFileName, exportProblems, exportText, getReview, liveAnswers, loadStore, nextTodo, parseImport, saveAsFile, saveStore, shareOut, submitOn, submitReview, tally,
+  MAX, REFS, STATE, TALK_BACKUP, VERDICTS, aiOpinion, availableScopes, buildExport, canShare, checksFor, clearStore, copyText, exportFileName, exportProblems, exportText, getReview, liveAnswers, loadStore, needsAgain, nextTodo, parseImport, peerOf, saveAsFile, saveStore, shareOut, submitOn, submitReview, talkAi, talkOn, talkRead, talkSay, tally, waysOf,
 } from '../lib/review.js';
 import { Badge, Btn, Card, INPUT_CLS, cx } from './ui.jsx';
 import { nf } from './ExtParts.jsx';
@@ -78,14 +78,175 @@ function ItemBody({ it, scope }) {
 }
 
 const V_LABEL = Object.fromEntries(VERDICTS);
+const ST_TONE = { revise: 'draft', discuss: 'draft', fixed: 'ok' };
+const OPEN_BOX = 'rounded-lg border border-line bg-bg px-3 py-2 text-small text-ink';
 
-const ItemCard = memo(function ItemCard({ it, scope, a, ai, checks, onVerdict, onNote, onCode }) {
-  const v = a ? a.v : '';
+/** 의견 한 칸: AI 1차 의견이나 다른 검토 약사의 의견. */
+function Opinion({ who, v, mine, children, ...rest }) {
   return (
-    <li id={`rv-${it.id}`} data-review-item={it.id} data-verdict={v} className="rounded-xl border border-line bg-surface p-3 shadow-card">
+    <div className={OPEN_BOX} {...rest}>
+      <p><b>{who}: {V_LABEL[v]}</b>{mine && v !== mine && <span className="font-semibold text-warn"> · 약사님 판정과 다릅니다</span>}</p>
+      {children}
+    </div>
+  );
+}
+
+function PeerOpinion({ o, mine }) {
+  const rows = [['어긋난 기준', (o.c || []).join(', ')], ['참고 자료', o.s], ['검토 방법', o.w], ['의견', o.m], ['토의 답', o.d]].filter(([, t]) => t);
+  return (
+    <Opinion who={`검토 약사 ${o.by}${o.old ? ' (앞선 판정)' : ''}`} v={o.v} mine={o.old ? '' : mine} data-review-peer={o.by}>
+      {rows.map(([k, t]) => <p key={k} className="mt-0.5 break-words"><span className="text-mut">{k}</span> {t}</p>)}
+    </Opinion>
+  );
+}
+
+/** 대화형 토의. AI 사회자는 묻고 정리만 하며, 답하지 못하면 정해 둔 질문으로 이어 간다. */
+function Talk({ it, code, setCode, canUse, onUse }) {
+  const [room, setRoom] = useState(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const [backup, setBackup] = useState('');
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const load = useCallback(async () => {
+    const r = await talkRead(code, it);
+    if (!live.current) return false;
+    if (r.err) { setMsg(r.err); return false; }
+    setRoom(r); return true;
+  }, [code, it]);
+  const inRoom = !!room;
+  useEffect(() => {
+    if (!inRoom) return undefined;
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 20000);
+    return () => clearInterval(t);
+  }, [inRoom, load]);
+
+  const askAi = async () => {
+    setBusy('ai');
+    const a = await talkAi(code, it);
+    if (!live.current) return;
+    if (a.ok) setBackup('');
+    else { setMsg(a.quiet ? a.err : `${a.err} 토의는 계속하실 수 있습니다.`); if (!a.quiet) setBackup((b) => TALK_BACKUP[(TALK_BACKUP.indexOf(b) + 1) % TALK_BACKUP.length]); }
+    await load();
+    if (live.current) setBusy('');
+  };
+  const enter = async () => {
+    if (!code.trim()) { setMsg('MedIT에서 받은 참여 코드를 적어 주세요.'); return; }
+    setBusy('load'); setMsg('');
+    await load();
+    if (live.current) setBusy('');
+  };
+  const send = async () => {
+    if (!text.trim() || busy) return;
+    setBusy('say'); setMsg('');
+    const r = await talkSay(code, it, text);
+    if (!live.current) return;
+    if (r.err) { setMsg(r.err); setBusy(''); return; }
+    setText('');
+    await load();
+    if (live.current) await askAi();
+  };
+  const last = room && [...room.msgs].reverse().find((m) => m.ai);
+  return (
+    <div data-review-talk="" className="mt-2 rounded-xl border border-line bg-surface p-3">
+      <p className="text-base font-semibold text-ink">함께 토의하기</p>
+      <p className="mt-0.5 text-small text-mut">글은 이름 없이 이 항목의 검토 약사에게 보입니다. AI 사회자가 묻고 정리하도록 글이 Anthropic의 AI에도 보내집니다. 이름이나 환자 정보는 적지 말아 주세요. 판정은 약사님이 하십니다.</p>
+      {!room ? (
+        <div className="mt-2">
+          <label htmlFor={`rv-${it.id}-tc`} className="block text-small-bold text-ink">참여 코드</label>
+          <input id={`rv-${it.id}-tc`} type="text" autoComplete="off" spellCheck={false} maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} className={cx(INPUT_CLS, 'mt-1')} />
+          <div className="mt-2"><Btn variant="secondary" onClick={enter} disabled={!!busy}>{busy ? '들어가는 중…' : '토의 들어가기'}</Btn></div>
+        </div>
+      ) : (
+        <>
+          <ol role="log" aria-label="토의 글" className="mt-2 grid gap-2">
+            {room.msgs.length === 0 && <li className="text-small text-mut">아직 글이 없습니다. 첫 글을 쓰시거나 AI 사회자에게 시작을 맡겨 주세요.</li>}
+            {room.msgs.map((m) => (
+              <li key={m.id} data-talk-msg={m.ai ? 'ai' : 'say'} className={cx('rounded-lg border px-3 py-2 text-small text-ink', m.ai ? 'border-pri bg-pri-soft' : 'border-line bg-bg')}>
+                <b>{m.ai ? 'AI 사회자 (참고)' : m.me ? '나' : `약사 ${m.by}`}</b>
+                <p className="whitespace-pre-wrap break-words">{m.ai ? m.ai.say : m.text}</p>
+              </li>
+            ))}
+            {busy === 'ai' && <li className="text-small text-mut">AI 사회자가 답을 쓰고 있습니다…</li>}
+            {backup && busy !== 'ai' && <li data-talk-backup="" className={OPEN_BOX}><b>정해 둔 질문</b><p>{backup}</p></li>}
+          </ol>
+          {last && last.ai.issues.length > 0 && (
+            <div data-talk-issues="" className={cx(OPEN_BOX, 'mt-2')}>
+              <p><b>지금까지의 쟁점</b> <span className="text-mut">(AI 정리, 참고)</span></p>
+              <ul className="list-disc pl-5">{last.ai.issues.map((q) => <li key={q.point} className="my-0.5"><b>{q.point}</b>{q.views.length > 0 && `: ${q.views.join(' / ')}`}</li>)}</ul>
+            </div>
+          )}
+          {last && last.ai.draft && (
+            <div data-talk-draft="" className={cx(OPEN_BOX, 'mt-2')}>
+              <p><b>합의 문구 초안</b> <span className="text-mut">(AI가 쓴 초안, 참고)</span></p>
+              <p className="whitespace-pre-wrap break-words">{last.ai.draft}</p>
+              <div className="mt-1.5"><Btn variant="secondary" onClick={() => { if (!canUse) { setMsg('아래에서 판정을 먼저 고르신 뒤 다시 눌러 주세요.'); return; } onUse(last.ai.draft); setMsg('아래 ‘토의 답’에 넣었습니다. 읽고 고쳐 주세요. 판정을 바꾸실 때는 아래에서 다시 고르시면 됩니다.'); }}>토의 답에 넣기</Btn></div>
+            </div>
+          )}
+          {room.closed
+            ? <p className="mt-2 text-small text-mut">마친 토의입니다.</p>
+            : (
+              <div className="mt-2">
+                <label htmlFor={`rv-${it.id}-tt`} className="block text-small-bold text-ink">내 글 <span className="font-normal text-mut">(1,000자까지)</span></label>
+                <textarea id={`rv-${it.id}-tt`} rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} className={cx(INPUT_CLS, 'mt-1')} />
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Btn onClick={send} disabled={!!busy}>{busy === 'say' ? '올리는 중…' : '글 올리기'}</Btn>
+                  <Btn variant="secondary" onClick={() => { setMsg(''); askAi(); }} disabled={!!busy}>AI 사회자에게 맡기기</Btn>
+                  <Btn variant="quiet" onClick={() => { setMsg(''); load(); }} disabled={!!busy}>새로 고침</Btn>
+                </div>
+              </div>
+            )}
+        </>
+      )}
+      <p role="status" aria-live="polite" data-talk-note="" className={cx('text-small text-ink', msg && 'mt-2')}>{msg}</p>
+    </div>
+  );
+}
+
+function Field({ id, label, value, onChange, rows = 2 }) {
+  return (
+    <div className="mt-2">
+      <label htmlFor={id} className="block text-small text-mut">{label}</label>
+      <textarea id={id} rows={rows} maxLength={MAX.note} value={value || ''} onChange={(e) => onChange(e.target.value)} className={cx(INPUT_CLS, 'mt-1')} />
+    </div>
+  );
+}
+
+const ItemCard = memo(function ItemCard({ it, scope, a, ai, peer, checks, code, setCode, onVerdict, onNote, onCode }) {
+  const v = a ? a.v : '';
+  const again = needsAgain(peer); // 토의·재심은 앞선 의견을 보고 판정하는 단계라 판정 전에도 의견을 보여 준다. 초심은 먼저 판정한 뒤에만 보인다.
+  const ops = (peer && peer.op) || [];
+  const showOps = (v || again) && (ai || ops.length > 0);
+  const set = (k) => (t) => onNote(it, k, t);
+  const fields = (
+    <>
+      <Field id={`rv-${it.id}-s`} label={`참고한 자료: 조문·허가사항·논문 제목이나 DOI (${v === 'diff' ? '확인서에 필수' : '선택'})`} value={a && a.s} onChange={set('s')} rows={1} />
+      <Field id={`rv-${it.id}-w`} label="검토 방법: 이 항목을 어떻게 확인했는지 (선택)" value={a && a.w} onChange={set('w')} rows={1} />
+      <Field id={`rv-${it.id}-m`} label={`${v === 'diff' ? '검토 의견: 고칠 말과 까닭 (확인서에 필수' : v === 'unsure' ? '검토 의견: 무엇을 더 확인해야 하나요? (확인서에 필수' : '검토 의견 (선택'} · ${MAX.note}자까지 · 요지만)`} value={a && a.m} onChange={set('m')} />
+    </>
+  );
+  return (
+    <li id={`rv-${it.id}`} data-review-item={it.id} data-verdict={v} data-state={peer ? peer.st : 'wait'} className="rounded-xl border border-line bg-surface p-3 shadow-card">
       <fieldset className="min-w-0">
         <legend className="mb-1 text-small-bold text-mut">{it.no}번 · {QUESTION(scope, it)}</legend>
+        {peer && (
+          <p className="mb-1 flex flex-wrap items-center gap-1.5 text-small text-mut" data-review-state="">
+            <Badge tone={ST_TONE[peer.st]}>{peer.re && !peer.re.same && peer.st !== 'fixed' && peer.st !== 'discuss' ? `재심 (${peer.round}차)` : STATE[peer.st]}</Badge>
+            {again || v || peer.st === 'fixed' ? `맞다 ${peer.ok} · 다르다 ${peer.diff} · 모르겠다 ${peer.unsure}` : ''}
+          </p>
+        )}
         <ItemBody it={it} scope={scope} />
+        {peer && peer.re && (
+          <div data-review-reply="" className={cx(OPEN_BOX, 'mt-2')}>
+            <p><b>{peer.re.same ? '고치지 않은 까닭' : '의견을 받아 고친 내용'}</b> <span className="text-mut">({peer.re.date})</span></p>
+            <p className="break-words">{peer.re.text}</p>
+            {peer.re.before && <p className="mt-1 break-words text-mut">고치기 전: {peer.re.before}</p>}
+          </div>
+        )}
+        {peer && peer.dec && <p data-review-decision="" className={cx(OPEN_BOX, 'mt-2')}><b>토의 후 {peer.dec.v === 'ok' ? '확정' : '수정 권장'}</b> <span className="text-mut">({peer.dec.date})</span><br />{peer.dec.why}</p>}
+        {again && showOps && <Ops ai={ai} ops={ops} mine={v} />}
+        {peer && peer.st === 'discuss' && talkOn() && <Talk it={it} code={code} setCode={setCode} canUse={!!v} onUse={(t) => onNote(it, 'd', t)} />}
         <div className="mt-2 flex flex-wrap gap-2">
           {VERDICTS.map(([k, label]) => (
             <label key={k} htmlFor={`rv-${it.id}-${k}`} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-bg px-3 text-base has-[:checked]:border-pri has-[:checked]:bg-pri-soft has-[:checked]:font-bold">
@@ -105,21 +266,29 @@ const ItemCard = memo(function ItemCard({ it, scope, a, ai, checks, onVerdict, o
             ))}
           </div>
         )}
-        {(v === 'diff' || v === 'unsure') && (
-          <div className="mt-2">
-            <label htmlFor={`rv-${it.id}-m`} className="block text-small text-mut">{v === 'diff' ? '고칠 말과 근거(자료 이름·조문)' : '무엇을 더 확인해야 하나요?'} (확인서에 필수 · {MAX.note}자까지 · 요지만)</label>
-            <textarea id={`rv-${it.id}-m`} rows={2} maxLength={MAX.note} value={(a && a.m) || ''} onChange={(e) => onNote(it, e.target.value)} className={cx(INPUT_CLS, 'mt-1')} />
-          </div>
+        {(v === 'diff' || v === 'unsure') && fields}
+        {v === 'ok' && (
+          <details className="mt-1">
+            <summary className="min-h-11 cursor-pointer py-2 text-small font-semibold text-pri">참고 자료 · 검토 방법 · 의견 적기 (선택)</summary>
+            {fields}
+          </details>
         )}
-        {v && ai && (
-          <p data-review-ai={ai.v} className="mt-2 rounded-lg border border-line bg-bg px-3 py-2 text-small text-ink">
-            <b>AI 의견: {V_LABEL[ai.v]}</b>{ai.v !== v && <span className="font-semibold text-warn"> · 약사님 판정과 다릅니다</span>}<br />{ai.why}
-          </p>
-        )}
+        {peer && peer.st === 'discuss' && (v || (a && a.d)) && <Field id={`rv-${it.id}-d`} label="토의 답: 다른 의견의 근거를 보고 받아들이는 점과 아닌 점 (확인서에 필수)" value={a && a.d} onChange={set('d')} />}
+        {!again && showOps && <Ops ai={ai} ops={ops} mine={v} />}
       </fieldset>
     </li>
   );
 });
+
+/** AI 1차 의견과 다른 검토 약사의 의견을 나란히. */
+function Ops({ ai, ops, mine }) {
+  return (
+    <div data-review-ops="" className="mt-2 grid gap-2 sm:grid-cols-2">
+      {ai && <Opinion who="AI 의견" v={ai.v} mine={mine} data-review-ai={ai.v}><p className="break-words">{ai.why}</p></Opinion>}
+      {ops.map((o, i) => <PeerOpinion key={`${o.by}-${i}`} o={o} mine={mine} />)}
+    </div>
+  );
+}
 
 function Work({ R, scopes, onClose }) {
   const [st, setSt] = useState(loadStore);
@@ -147,22 +316,23 @@ function Work({ R, scopes, onClose }) {
   const pct = T.n ? Math.round((T.done / T.n) * 100) : 0;
   const aiDiff = items.filter((it) => { const o = live[it.id] && aiOpinion(R, sc, it.id); return o && o.v !== live[it.id].v; });
   const hasAi = items.some((it) => aiOpinion(R, sc, it.id));
-  const shown = filter === 'ai' ? aiDiff : filter === 'issue' ? items.filter((it) => live[it.id] && live[it.id].v !== 'ok') : items;
+  const again = items.filter((it) => needsAgain(peerOf(R, sc, it.id)));
+  const shown = filter === 'again' ? again : filter === 'ai' ? aiDiff : filter === 'issue' ? items.filter((it) => live[it.id] && live[it.id].v !== 'ok') : items;
 
   const onVerdict = useCallback((it, v) => {
     lastRef.current = it.id;
     update((s) => {
       const m = { ...(s.ans[sc] || {}) };
       const prev = m[it.id];
-      m[it.id] = { v, h: it.h, ...(v === 'diff' && prev && prev.c ? { c: prev.c } : {}), ...(v !== 'ok' && prev && prev.m ? { m: prev.m } : {}) };
+      m[it.id] = { v, h: it.h, ...(v === 'diff' && prev && prev.c ? { c: prev.c } : {}), ...(prev ? Object.fromEntries(['s', 'w', 'd', ...(v !== 'ok' ? ['m'] : [])].filter((k) => prev[k]).map((k) => [k, prev[k]])) : {}) };
       return { ...s, scope: sc, ans: { ...s.ans, [sc]: m } };
     });
   }, [sc, update]);
-  const onNote = useCallback((it, text) => update((s) => {
+  const onNote = useCallback((it, k, text) => update((s) => {
     const m = { ...(s.ans[sc] || {}) };
     const prev = m[it.id];
     if (!prev) return s;
-    m[it.id] = { ...prev, m: String(text).slice(0, MAX.note) };
+    m[it.id] = { ...prev, [k]: String(text).slice(0, MAX.note) };
     return { ...s, ans: { ...s.ans, [sc]: m } };
   }), [sc, update]);
 
@@ -230,7 +400,7 @@ function Work({ R, scopes, onClose }) {
     update((s) => ({
       ...s, scope: r.scope,
       rev: { ...s.rev, name: s.rev.name || r.rev.name, org: s.rev.org || r.rev.org, pub: s.rev.name ? s.rev.pub : r.rev.pub },
-      refs: [...new Set([...s.refs, ...r.refs])], other: s.other || r.other,
+      refs: [...new Set([...s.refs, ...r.refs])], ways: [...new Set([...(s.ways || []), ...r.ways])], other: s.other || r.other,
       ans: { ...s.ans, [r.scope]: { ...(s.ans[r.scope] || {}), ...r.answers } },
     }));
     setFilter('all'); setExp(null);
@@ -251,6 +421,7 @@ function Work({ R, scopes, onClose }) {
 
   const hasAny = Object.values(st.ans).some((m) => Object.keys(m).length) || st.rev.name || st.rev.lic;
   const setRev = (k) => (v) => update((s) => ({ ...s, rev: { ...s.rev, [k]: v } }));
+  const toggleWay = (k) => (on) => update((s) => ({ ...s, ways: on ? [...new Set([...(s.ways || []), k])] : (s.ways || []).filter((x) => x !== k) }));
   const toggleRef = (k) => (on) => update((s) => ({ ...s, refs: on ? [...new Set([...s.refs, k])] : s.refs.filter((x) => x !== k) }));
 
   return (
@@ -297,9 +468,19 @@ function Work({ R, scopes, onClose }) {
           </div>
         )}
       </fieldset>
+      {waysOf(R).length > 0 && (
+        <fieldset className="mt-2" data-review-ways="">
+          <legend className="text-small-bold text-ink">검토 방법 <span className="font-normal text-mut">(해당하는 것 모두 · 확인서에 필수 · 항목마다 다르면 그 항목에 따로 적습니다)</span></legend>
+          {waysOf(R).map(([k, label]) => (
+            <label key={k} htmlFor={`rv-way-${k}`} className="flex min-h-11 items-center gap-2 text-base">
+              <input id={`rv-way-${k}`} type="checkbox" checked={(st.ways || []).includes(k)} onChange={(e) => toggleWay(k)(e.target.checked)} className="h-5 w-5 flex-none" />{label}
+            </label>
+          ))}
+        </fieldset>
+      )}
 
       <Step n={3}>항목마다 판정</Step>
-      <p className="text-small text-mut">약학정보원·약학정보 책 등은 약사님이 직접 열어 대조해 주세요. 그 글을 이 화면에 옮겨 적거나 붙여 넣지는 말아 주세요(‘다르다’의 메모도 요지만).{hasAi ? ' 약사님이 먼저 판정하시면 그 아래에 AI 의견이 참고로 나옵니다. AI 의견은 검수로 세지 않습니다.' : ''}</p>
+      <p className="text-small text-mut">약학정보원·약학정보 책 등은 약사님이 직접 열어 대조해 주세요. 그 글을 이 화면에 옮겨 적거나 붙여 넣지는 말아 주세요(의견도 요지만).{hasAi ? ' 약사님이 먼저 판정하시면 그 아래에 AI 의견과 다른 검토 약사의 의견이 나란히 나옵니다. AI 의견은 검수로 세지 않습니다.' : ''}{hasAi && R.ai.how && R.ai.how[sc] ? ` AI는 ${R.ai.how[sc]}` : ''}</p>
       {checksFor(R, sc === 'names' ? 'ing' : sc).length > 0 && (
         <details open className="mt-2 rounded-xl border border-line bg-surface px-3" data-review-rule="">
           <summary className="min-h-11 cursor-pointer py-2.5 text-base font-semibold text-ink">판정 기준</summary>
@@ -310,7 +491,8 @@ function Work({ R, scopes, onClose }) {
                 <ul className="list-disc pl-5">{checksFor(R, k).map(([c, t]) => <li key={c} className="my-0.5"><b>{c}</b> {t}</li>)}</ul>
               </div>
             ))}
-            <p><b>맞다</b>: 기준이 모두 맞습니다. <b>다르다</b>: 하나라도 어긋납니다. <b>모르겠다</b>: 자료를 봐도 정할 수 없습니다.</p>
+            <p><b>맞다</b>: 기준이 모두 맞습니다(확정 권고). <b>다르다</b>: 하나라도 어긋납니다(수정 권장). <b>모르겠다</b>: 자료를 봐도 정할 수 없습니다(판단 보류).</p>
+            <p className="mt-1"><b>심사 순서</b>: 약사 {nf(R.need || 1)}명이 ‘맞다’고 하면 확정합니다. ‘다르다’면 MedIT가 다시 조사해 고치고 답을 적어 재심을 받습니다. 의견이 갈리면 서로의 근거를 보고 토의한 뒤 다시 판정합니다.</p>
             <p className="mt-1 text-mut">{sc === 'law' ? '국가법령정보센터의 현행 약사법을 기준으로 봅니다.' : '식약처 의약품안전나라의 허가 정보를 먼저 보고, 없으면 약학정보원을 봅니다.'} 아는 대로가 아니라 자료를 열어 확인한 것만 ‘맞다’로 표시해 주세요.</p>
           </div>
         </details>
@@ -327,23 +509,24 @@ function Work({ R, scopes, onClose }) {
         <div role="group" aria-label="목록 보기" className="flex flex-wrap gap-2">
           <Pill on={filter === 'all'} onClick={() => setFilter('all')}>전체 {nf(items.length)}</Pill>
           <Pill on={filter === 'issue'} onClick={() => setFilter('issue')}>다르다·모르겠다만 {nf(T.diff + T.unsure)}</Pill>
+          {again.length > 0 && <Pill on={filter === 'again'} onClick={() => setFilter('again')}>재심·토의 {nf(again.length)}</Pill>}
           {hasAi && <Pill on={filter === 'ai'} onClick={() => setFilter('ai')}>AI와 다른 것만 {nf(aiDiff.length)}</Pill>}
         </div>
       </div>
       {shown.length === 0
-        ? <p className="mt-3 text-small text-mut">{filter === 'ai' ? '약사님 판정과 AI 의견이 다른 항목이 아직 없습니다.' : '‘다르다’나 ‘모르겠다’로 표시한 항목이 아직 없습니다.'}</p>
-        : <ol data-review-items="" className="mt-3 grid gap-2">{shown.map((it) => <ItemCard key={it.id} it={it} scope={sc} a={live[it.id] || null} ai={aiOpinion(R, sc, it.id)} checks={checksFor(R, sc, it)} onVerdict={onVerdict} onNote={onNote} onCode={onCode} />)}</ol>}
+        ? <p className="mt-3 text-small text-mut">{filter === 'again' ? '재심이나 토의를 기다리는 항목이 없습니다.' : filter === 'ai' ? '약사님 판정과 AI 의견이 다른 항목이 아직 없습니다.' : '‘다르다’나 ‘모르겠다’로 표시한 항목이 아직 없습니다.'}</p>
+        : <ol data-review-items="" className="mt-3 grid gap-2">{shown.map((it) => <ItemCard key={it.id} it={it} scope={sc} a={live[it.id] || null} ai={aiOpinion(R, sc, it.id)} peer={peerOf(R, sc, it.id)} code={code} setCode={setCode} checks={checksFor(R, sc, it)} onVerdict={onVerdict} onNote={onNote} onCode={onCode} />)}</ol>}
 
       <Step n={4}>확인서 내보내기</Step>
       <Check id="rv-att" checked={st.att} onChange={(on) => update((s) => ({ ...s, att: on }))} hint="표시하지 않으면 ‘진행 상황 파일’이 됩니다. 진행 상황 파일은 2단계(약사 확인)에는 쓰이지만 3단계(약사 검수 완료)에는 쓰이지 않습니다.">
-        저는 약사로서 위 판정을 확인했으며, 이 판정이 ‘약사 검수’ 기록(3단계)에 쓰이는 것에 동의합니다.
+        저는 약사로서 위 판정을 확인했으며, 이 판정이 ‘약사 검수’ 기록(3단계)에 쓰이는 것과, 적은 의견이 이름 없이 다른 검토 약사와 이 앱·공개 저장소에 보이는 것에 동의합니다.
       </Check>
       {submitOn() && (
         <div data-review-submit="" className="mt-2 rounded-xl border border-line bg-bg px-3 py-3">
           <label htmlFor="rv-code" className="block text-small-bold text-ink">참여 코드 <span className="font-normal text-mut">(MedIT가 면허를 확인한 뒤 드린 코드)</span></label>
           <input id="rv-code" type="text" autoComplete="off" spellCheck={false} maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} className={cx(INPUT_CLS, 'mt-1')} />
-          <Check id="rv-agree" checked={agree} onChange={setAgree} hint="받는 곳: MedIT · 쓰는 일: 약사 검수 기록 합치기 · 두는 곳: 일본 도쿄의 Supabase 서버 · 보관: 합친 뒤 지움(공개에 동의한 이름·소속만 남음). 동의하지 않아도 아래 ‘파일로 저장’으로 참여할 수 있습니다.">
-            이름·소속·판정·메모를 MedIT에 보내는 데 동의합니다.
+          <Check id="rv-agree" checked={agree} onChange={setAgree} hint="받는 곳: MedIT · 쓰는 일: 약사 검수 기록 합치기 · 두는 곳: 일본 도쿄의 Supabase 서버 · 보관: 합친 뒤 지움(공개에 동의한 이름·소속과 이름 없는 의견만 남음). 동의하지 않아도 아래 ‘파일로 저장’으로 참여할 수 있습니다.">
+            이름·소속·판정·의견을 MedIT에 보내는 데 동의합니다.
           </Check>
           <div className="mt-1"><Btn onClick={doSubmit} disabled={sending}>{sending ? '보내는 중…' : '바로 제출하기'}</Btn></div>
         </div>
@@ -362,7 +545,7 @@ function Work({ R, scopes, onClose }) {
       {exp && (
         <div data-review-export="" className="mt-2">
           <p className="text-small text-mut">
-            판정 {nf(exp.n)}개{exp.memos ? ` · 메모 ${nf(exp.memos)}개` : ''} · {exp.attested ? '확인서(3단계에 쓰임)' : '진행 상황 파일(2단계에만 쓰임)'}. 이름·소속은 위에서 적은 대로 들어 있고, 면허번호·연락처는 들어 있지 않습니다.
+            판정 {nf(exp.n)}개{exp.memos ? ` · 의견 ${nf(exp.memos)}개` : ''} · {exp.attested ? '확인서(3단계에 쓰임)' : '진행 상황 파일(2단계에만 쓰임)'}. 이름·소속은 위에서 적은 대로 들어 있고, 면허번호·연락처는 들어 있지 않습니다.
             저장하거나 복사한 글을 <b className="text-ink">이 앱을 알려 드린 MedIT 담당자</b>에게 보내 주세요.
           </p>
           <label htmlFor="rv-export" className="mt-1 block text-small-bold text-ink">확인서 글 <span className="font-normal text-mut">(복사가 안 될 때: 전체를 선택해 복사)</span></label>
@@ -392,7 +575,7 @@ function Work({ R, scopes, onClose }) {
           ? <Btn variant="quiet" onClick={() => setAskClear(true)} disabled={!hasAny}>이 기기에서 모두 지우기</Btn>
           : (
             <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-notice-line bg-notice-bg px-3 py-2">
-              <span className="text-small text-notice-ink">이름·판정·메모가 모두 지워집니다. 지울까요?</span>
+              <span className="text-small text-notice-ink">이름·판정·의견이 모두 지워집니다. 지울까요?</span>
               <Btn variant="primary" onClick={doClear}>지우기</Btn>
               <Btn variant="quiet" onClick={() => setAskClear(false)}>취소</Btn>
             </div>
@@ -429,7 +612,7 @@ export function PharmacistSection({ req = 0 }) {
         <li className="my-1">{submitOn() ? '‘바로 제출하기’를 누르거나, ‘확인서’ 파일을 저장해 이 앱을 알려 드린 MedIT 담당자에게 보내 주세요. 누르기 전에는 서버로 아무것도 보내지 않습니다.' : '‘확인서’ 파일을 저장하거나 복사해 이 앱을 알려 드린 MedIT 담당자에게 보내 주세요. 이 화면은 서버로 아무것도 보내지 않습니다.'}</li>
         <li className="my-1">MedIT가 약사 면허를 따로 확인한 뒤 확인서를 합칩니다. 합친 다음 판의 ‘검수 상태’에 반영되며, 그 전에는 ‘검수 상태’가 바뀌지 않습니다.</li>
       </ol>
-      <p className="mb-2 text-small text-mut">이름·소속은 공개에 동의하신 경우에만 ‘검수 상태’에 나옵니다. 면허번호와 연락처는 받지 않고, ‘다르다’의 메모는 저장소에 보관하지 않고 MedIT 담당자만 읽습니다.</p>
+      <p className="mb-2 text-small text-mut">이름·소속은 공개에 동의하신 경우에만 ‘검수 상태’에 나옵니다. 면허번호와 연락처는 받지 않습니다. 확인서에 적은 의견은 이름 없이 다른 검토 약사에게 보입니다.</p>
       {open
         ? <Work R={R} scopes={scopes} onClose={() => setOpen(false)} />
         : <Btn onClick={() => setOpen(true)} data-review-open="">{kept ? '이어서 판정하기 (이 기기에 저장된 판정이 있습니다)' : '검수에 참여하기'}</Btn>}
