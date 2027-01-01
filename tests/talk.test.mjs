@@ -37,6 +37,6 @@ r = await run(B, { ask: async () => reply(good, 'refusal') });
 ck('AI 가 거절하면: 실패로 끝내고 까닭을 남김', r.j.error === 'fail' && r.calls[1][1].p_err === 'stop:refusal' && r.calls.length === 2);
 ck('잘못된 요청은 거부(형식·길이·방식), 미리 묻기(OPTIONS)에는 답함', (await run('{')).status === 400 && (await run({ ...B, code: 1 })).status === 400 && (await run('x'.repeat(3000))).status === 413 && (await run(null, { method: 'GET' })).status === 405 && (await run(null, { method: 'OPTIONS' })).status === 200);
 const src = ['index.ts', 'talk.js'].map((f) => fs.readFileSync(new URL(`../tools/review_inbox/medterm-talk/${f}`, import.meta.url), 'utf8')).join('');
-ck('소스에 키 값이 없고 이름만 있음', src.includes("env('ANTHROPIC_API_KEY')") && !/sk-ant-|eyJ[A-Za-z0-9]{10}/.test(src));
+ck('소스에 키 값이 없고 이름만 있음', src.includes("env('MEDTERM_ANTHROPIC_API_KEY')") && !/sk-ant-|eyJ[A-Za-z0-9]{10}/.test(src));
 console.log(`AI 사회자 점검: ${n - bad}개 통과, ${bad}개 실패`);
 process.exit(bad ? 1 : 0);
