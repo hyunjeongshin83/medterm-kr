@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { layers } from '../lib/mt.js';
 import { scrollToCard } from '../lib/scroll.js';
 import {
-  MAX, REFS, VERDICTS, aiOpinion, availableScopes, buildExport, canShare, clearStore, copyText, exportFileName, exportProblems, exportText, getReview, liveAnswers, loadStore, nextTodo, parseImport, saveAsFile, saveStore, shareOut, submitOn, submitReview, tally,
+  MAX, REFS, VERDICTS, aiOpinion, availableScopes, buildExport, canShare, checksFor, clearStore, copyText, exportFileName, exportProblems, exportText, getReview, liveAnswers, loadStore, nextTodo, parseImport, saveAsFile, saveStore, shareOut, submitOn, submitReview, tally,
 } from '../lib/review.js';
 import { Badge, Btn, Card, INPUT_CLS, cx } from './ui.jsx';
 import { nf } from './ExtParts.jsx';
@@ -79,7 +79,7 @@ function ItemBody({ it, scope }) {
 
 const V_LABEL = Object.fromEntries(VERDICTS);
 
-const ItemCard = memo(function ItemCard({ it, scope, a, ai, onVerdict, onNote }) {
+const ItemCard = memo(function ItemCard({ it, scope, a, ai, checks, onVerdict, onNote, onCode }) {
   const v = a ? a.v : '';
   return (
     <li id={`rv-${it.id}`} data-review-item={it.id} data-verdict={v} className="rounded-xl border border-line bg-surface p-3 shadow-card">
@@ -94,9 +94,20 @@ const ItemCard = memo(function ItemCard({ it, scope, a, ai, onVerdict, onNote })
             </label>
           ))}
         </div>
+        {v === 'diff' && checks.length > 0 && (
+          <div role="group" aria-label="어긋난 기준" className="mt-2">
+            <p className="text-small text-mut">어느 기준에 어긋나나요? (확인서에 필수 · 해당하는 것 모두)</p>
+            {checks.map(([k, t]) => (
+              <label key={k} htmlFor={`rv-${it.id}-c-${k}`} className="flex min-h-11 items-start gap-2.5 py-1.5 text-base text-ink">
+                <input id={`rv-${it.id}-c-${k}`} type="checkbox" checked={!!(a.c && a.c.includes(k))} onChange={(e) => onCode(it, k, e.target.checked)} className="mt-0.5 h-5 w-5 flex-none" />
+                <span className="min-w-0"><b>{k}</b> {t}</span>
+              </label>
+            ))}
+          </div>
+        )}
         {(v === 'diff' || v === 'unsure') && (
           <div className="mt-2">
-            <label htmlFor={`rv-${it.id}-m`} className="block text-small text-mut">{v === 'diff' ? '어떻게 다른가요?' : '무엇이 헷갈리시나요?'} (선택 · {MAX.note}자까지 · 요지만)</label>
+            <label htmlFor={`rv-${it.id}-m`} className="block text-small text-mut">{v === 'diff' ? '고칠 말과 근거(자료 이름·조문)' : '무엇을 더 확인해야 하나요?'} (확인서에 필수 · {MAX.note}자까지 · 요지만)</label>
             <textarea id={`rv-${it.id}-m`} rows={2} maxLength={MAX.note} value={(a && a.m) || ''} onChange={(e) => onNote(it, e.target.value)} className={cx(INPUT_CLS, 'mt-1')} />
           </div>
         )}
@@ -143,7 +154,7 @@ function Work({ R, scopes, onClose }) {
     update((s) => {
       const m = { ...(s.ans[sc] || {}) };
       const prev = m[it.id];
-      m[it.id] = { v, h: it.h, ...(v !== 'ok' && prev && prev.m ? { m: prev.m } : {}) };
+      m[it.id] = { v, h: it.h, ...(v === 'diff' && prev && prev.c ? { c: prev.c } : {}), ...(v !== 'ok' && prev && prev.m ? { m: prev.m } : {}) };
       return { ...s, scope: sc, ans: { ...s.ans, [sc]: m } };
     });
   }, [sc, update]);
@@ -152,6 +163,16 @@ function Work({ R, scopes, onClose }) {
     const prev = m[it.id];
     if (!prev) return s;
     m[it.id] = { ...prev, m: String(text).slice(0, MAX.note) };
+    return { ...s, ans: { ...s.ans, [sc]: m } };
+  }), [sc, update]);
+
+  const onCode = useCallback((it, k, on) => update((s) => {
+    const m = { ...(s.ans[sc] || {}) };
+    const prev = m[it.id];
+    if (!prev || prev.v !== 'diff') return s;
+    const { c = [], ...rest } = prev;
+    const l = on ? [...new Set([...c, k])].sort() : c.filter((x) => x !== k);
+    m[it.id] = { ...rest, ...(l.length ? { c: l } : {}) };
     return { ...s, ans: { ...s.ans, [sc]: m } };
   }), [sc, update]);
 
@@ -257,8 +278,8 @@ function Work({ R, scopes, onClose }) {
       </div>
       <p className="mt-2 text-small text-mut">
         {sc === 'law'
-          ? '법제처 약사법 본문과 비교해 쉬운 풀이가 맞으면 ‘맞다’, 어긋나거나 빠진 단서가 있으면 ‘다르다’로 표시해 주세요. 원문 발췌는 항목마다 펼쳐 볼 수 있습니다.'
-          : '한글 성분명과 국내 상품명이 약학정보원·식약처 정보와 같으면 ‘맞다’로 표시해 주세요. 다른 표기가 더 흔하거나 상품명이 잘못 묶였다면 ‘다르다’로 표시하고 메모에 요지를 적어 주세요.'}
+          ? '법제처 약사법 본문과 비교해 아래 ‘판정 기준’대로 표시해 주세요. 원문 발췌는 항목마다 펼쳐 볼 수 있습니다.'
+          : '한글 성분명과 국내 상품명을 식약처·약학정보원 정보와 비교해 아래 ‘판정 기준’대로 표시해 주세요.'}
       </p>
       <fieldset className="mt-2">
         <legend className="text-small-bold text-ink">참고한 자료 <span className="font-normal text-mut">(해당하는 것 모두 · 어떤 종류를 봤는지만 기록되고 자료의 내용은 남지 않습니다)</span></legend>
@@ -279,6 +300,21 @@ function Work({ R, scopes, onClose }) {
 
       <Step n={3}>항목마다 판정</Step>
       <p className="text-small text-mut">약학정보원·약학정보 책 등은 약사님이 직접 열어 대조해 주세요. 그 글을 이 화면에 옮겨 적거나 붙여 넣지는 말아 주세요(‘다르다’의 메모도 요지만).{hasAi ? ' 약사님이 먼저 판정하시면 그 아래에 AI 의견이 참고로 나옵니다. AI 의견은 검수로 세지 않습니다.' : ''}</p>
+      {checksFor(R, sc === 'names' ? 'ing' : sc).length > 0 && (
+        <details open className="mt-2 rounded-xl border border-line bg-surface px-3" data-review-rule="">
+          <summary className="min-h-11 cursor-pointer py-2.5 text-base font-semibold text-ink">판정 기준</summary>
+          <div className="pb-3 text-small text-ink">
+            {(sc === 'names' ? [['ing', '성분 한글명'], ['brand', '국내 상품명']] : [[sc, '']]).map(([k, label]) => (
+              <div key={k} className="mb-2">
+                {label && <p className="text-small-bold">{label}</p>}
+                <ul className="list-disc pl-5">{checksFor(R, k).map(([c, t]) => <li key={c} className="my-0.5"><b>{c}</b> {t}</li>)}</ul>
+              </div>
+            ))}
+            <p><b>맞다</b>: 기준이 모두 맞습니다. <b>다르다</b>: 하나라도 어긋납니다. <b>모르겠다</b>: 자료를 봐도 정할 수 없습니다.</p>
+            <p className="mt-1 text-mut">{sc === 'law' ? '국가법령정보센터의 현행 약사법을 기준으로 봅니다.' : '식약처 의약품안전나라의 허가 정보를 먼저 보고, 없으면 약학정보원을 봅니다.'} 아는 대로가 아니라 자료를 열어 확인한 것만 ‘맞다’로 표시해 주세요.</p>
+          </div>
+        </details>
+      )}
       <div className="mt-2 rounded-xl border border-line bg-bg px-3 py-2">
         <p data-review-progress="" role="status" aria-live="polite" className="text-base">
           <b>판정 {nf(T.done)}/{nf(T.n)}</b> <span className="text-mut">· 맞다 {nf(T.ok)} · 다르다 {nf(T.diff)} · 모르겠다 {nf(T.unsure)}</span>
@@ -296,7 +332,7 @@ function Work({ R, scopes, onClose }) {
       </div>
       {shown.length === 0
         ? <p className="mt-3 text-small text-mut">{filter === 'ai' ? '약사님 판정과 AI 의견이 다른 항목이 아직 없습니다.' : '‘다르다’나 ‘모르겠다’로 표시한 항목이 아직 없습니다.'}</p>
-        : <ol data-review-items="" className="mt-3 grid gap-2">{shown.map((it) => <ItemCard key={it.id} it={it} scope={sc} a={live[it.id] || null} ai={aiOpinion(R, sc, it.id)} onVerdict={onVerdict} onNote={onNote} />)}</ol>}
+        : <ol data-review-items="" className="mt-3 grid gap-2">{shown.map((it) => <ItemCard key={it.id} it={it} scope={sc} a={live[it.id] || null} ai={aiOpinion(R, sc, it.id)} checks={checksFor(R, sc, it)} onVerdict={onVerdict} onNote={onNote} onCode={onCode} />)}</ol>}
 
       <Step n={4}>확인서 내보내기</Step>
       <Check id="rv-att" checked={st.att} onChange={(on) => update((s) => ({ ...s, att: on }))} hint="표시하지 않으면 ‘진행 상황 파일’이 됩니다. 진행 상황 파일은 2단계(약사 확인)에는 쓰이지만 3단계(약사 검수 완료)에는 쓰이지 않습니다.">
@@ -306,7 +342,7 @@ function Work({ R, scopes, onClose }) {
         <div data-review-submit="" className="mt-2 rounded-xl border border-line bg-bg px-3 py-3">
           <label htmlFor="rv-code" className="block text-small-bold text-ink">참여 코드 <span className="font-normal text-mut">(MedIT가 면허를 확인한 뒤 드린 코드)</span></label>
           <input id="rv-code" type="text" autoComplete="off" spellCheck={false} maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} className={cx(INPUT_CLS, 'mt-1')} />
-          <Check id="rv-agree" checked={agree} onChange={setAgree} hint="받는 곳: MedIT · 쓰는 일: 약사 검수 기록 합치기 · 보관: 합친 뒤 지움(공개에 동의한 이름·소속만 남음). 동의하지 않아도 아래 ‘파일로 저장’으로 참여할 수 있습니다.">
+          <Check id="rv-agree" checked={agree} onChange={setAgree} hint="받는 곳: MedIT · 쓰는 일: 약사 검수 기록 합치기 · 두는 곳: 일본 도쿄의 Supabase 서버 · 보관: 합친 뒤 지움(공개에 동의한 이름·소속만 남음). 동의하지 않아도 아래 ‘파일로 저장’으로 참여할 수 있습니다.">
             이름·소속·판정·메모를 MedIT에 보내는 데 동의합니다.
           </Check>
           <div className="mt-1"><Btn onClick={doSubmit} disabled={sending}>{sending ? '보내는 중…' : '바로 제출하기'}</Btn></div>

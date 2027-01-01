@@ -89,7 +89,7 @@ def check(ai, data_dir):
     return errs, redo
 
 
-HEAD = ['항목번호', '범위', '물음 대상', '사전 내용', 'AI 의견', 'AI 이유', '약사 수', '맞다', '다르다', '모르겠다', '약사 결론', 'AI와 약사가 같은가']
+HEAD = ['항목번호', '범위', '물음 대상', '사전 내용', 'AI 의견', 'AI 이유', '약사 수', '맞다', '다르다', '모르겠다', '약사 결론', 'AI와 약사가 같은가', '어긋난 기준(수)']
 
 
 def dataset(data_dir):
@@ -100,13 +100,15 @@ def dataset(data_dir):
     rows = []
     for sid, lst in items['items'].items():
         for it in lst:
-            vs = [r['answers'][it['id']]['v'] for r in store.get('reviews', []) if r['scope'] == sid and r.get('verified_on') and r['answers'].get(it['id'], {}).get('h') == it['h']]
+            got = [r['answers'][it['id']] for r in store.get('reviews', []) if r['scope'] == sid and r.get('verified_on') and r['answers'].get(it['id'], {}).get('h') == it['h']]
+            vs = [a['v'] for a in got]
             n = {v: vs.count(v) for v in RL.VERDICTS}
+            codes = [c for a in got for c in a.get('c', [])]
             end = '' if not vs else 'diff' if n['diff'] else 'ok' if n['ok'] else 'unsure'
             a = ai['items'].get(sid, {}).get(it['id'], {})
             what, text = (f"{it['a']} {it['t']}", it['pl']) if sid == 'law' else (it['en'], it.get('b') or it['ko'])
             rows.append([it['id'], RL.SCOPE_LABEL[sid], what, text, V_KO.get(a.get('v'), ''), a.get('why', ''), len(vs), n['ok'], n['diff'], n['unsure'], V_KO.get(end, '판정 전'),
-                         '' if not (end and a) else '같음' if end == a['v'] else '다름'])
+                         '' if not (end and a) else '같음' if end == a['v'] else '다름', ' '.join(f'{c}({codes.count(c)})' for c in sorted(set(codes)))])
     return rows
 
 

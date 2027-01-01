@@ -158,9 +158,14 @@ function mergeDry(text, name, extra = []) {
     await page.getByRole('button', { name: '파일로 저장(.json)' }).click();
     ck('"기타" 참고 자료를 고르고 이름을 비워 두면 내보내지 않고 알림', sq(await page.locator('[data-review-problems]').innerText()).includes('참고한 자료의 이름'));
     await page.fill('#rv-other', '대한약사회 복약지도 안내서');
+    await page.getByRole('button', { name: '파일로 저장(.json)' }).click();
+    const code = BASE.checks[NAMES[1].k][0][0];
+    ck('확인서는 ‘다르다’ 항목에 어긋난 기준을 고르지 않으면 내보내지 않고 몇 번인지 알림', sq(await page.locator('[data-review-problems]').innerText()) === `${NAMES[1].no}번: ‘다르다’는 어긋난 기준을 하나 이상 골라 주세요.`, await page.locator('[data-review-problems]').innerText());
+    await page.check(`#rv-${b}-c-${code}`);
     await page.getByRole('button', { name: '파일로 저장(.json)' }).click(); await page.waitForTimeout(150);
     const J2 = await exportJson(page);
-    ck('확인서 동의(attested true) · 공개 동의(public true) · 참고 자료 종류(health.kr·book·other)와 기타 이름이 파일에 들어감', J2.attested === true && J2.reviewer.public === true && JSON.stringify(J2.refs) === '["health.kr","book","other"]' && J2.refs_other === '대한약사회 복약지도 안내서', J2);
+    ck('확인서 동의(attested true) · 공개 동의(public true) · 참고 자료 종류(health.kr·book·other)와 기타 이름이 파일에 들어감', J2.attested === true && J2.reviewer.public === true && JSON.stringify(J2.refs) === '["health.kr","book","other"]' && J2.refs_other === '대한약사회 복약지도 안내서' && JSON.stringify(J2.answers[b].c) === JSON.stringify([code]) && !('c' in J2.answers[a]), J2);
+    ck('판정 기준: 화면에 적힌 기준이 자료의 기준과 같음(성분·상품명)', await (async () => { const t = sq(await page.locator('[data-review-rule]').innerText()); return [...BASE.checks.ing, ...BASE.checks.brand].every(([k, s]) => t.includes(`${k} ${s}`)); })());
     const m2 = mergeDry(JSON.stringify(J2), 'b.json');
     ck('병합 도구가 확인서(attested)도 받아들임: 확인서 동의 · 검수자 공개 동의 예', m2.code === 0 && m2.out.includes('확인서 동의') && m2.out.includes('공개 동의 예') && m2.out.includes('홍길동 / 새봄약국'), m2.out.slice(0, 300));
     ck('확인서 글 상자를 보이면서 상태 알림(role=status)이 같은 자리에 있음', (await page.locator('[data-review-msg]').getAttribute('role')) === 'status' && (await page.locator('#rv-export').getAttribute('readonly')) !== null);
@@ -386,7 +391,7 @@ function mergeDry(text, name, extra = []) {
       await page.waitForSelector('[data-review-work]');
       await page.fill('#rv-name', '접근성약사'); await page.fill('#rv-org', '가나다약국'); await page.check('#rv-lic'); await page.check('#rv-att'); await page.check('#rv-ref-other'); await page.fill('#rv-other', '기타 자료');
       const [a, b, c] = NAMES.slice(0, 3).map((i) => i.id);
-      await page.check(`#rv-${a}-ok`); await page.check(`#rv-${b}-diff`); await page.fill(`#rv-${b}-m`, '메모'); await page.check(`#rv-${c}-unsure`);
+      await page.check(`#rv-${a}-ok`); await page.check(`#rv-${b}-diff`); await page.fill(`#rv-${b}-m`, '메모'); await page.check(`#rv-${b}-c-${BASE.checks[NAMES[1].k][0][0]}`); await page.check(`#rv-${c}-unsure`); await page.fill(`#rv-${c}-m`, '허가 정보 확인 필요');
       await page.getByRole('button', { name: '복사하기' }).click(); await page.waitForTimeout(300);
       await page.locator('[data-review-import] summary').click();
       await page.addScriptTag({ content: AXE });

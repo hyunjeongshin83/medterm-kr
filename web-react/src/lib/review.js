@@ -51,6 +51,13 @@ export function availableScopes() {
 /* ── 이 기기(브라우저)에 보관: 입력한 판정이 사라지지 않게 한다. 저장소를 못 쓰면(개인정보 보호 모드·WebView 설정) 열려 있는 동안만 쓰는 대체 보관으로 돌아선다. ── */
 const blank = () => ({ v: 1, rev: { name: '', org: '', pub: false, lic: false }, refs: [], other: '', att: false, scope: '', ans: {} });
 const noteKept = (v, m) => (v === 'ok' || !m ? {} : { m: cut(m, MAX.note) });
+const codesKept = (v, c) => { const l = v === 'diff' && Array.isArray(c) ? [...new Set(c.filter((x) => typeof x === 'string' && /^[A-Z]\d$/.test(x)))].sort() : []; return l.length ? { c: l } : {}; };
+
+/** 이 항목의 판정 기준 [[번호, 문장]…] (build/review_lib.py 의 CHECKS). 자료에 없으면 빈 목록. */
+export function checksFor(R, scope, it) {
+  const l = R && R.checks && R.checks[it ? it.k || scope : scope];
+  return Array.isArray(l) ? l : [];
+}
 
 function sane(o) {
   const b = blank();
@@ -65,7 +72,7 @@ function sane(o) {
       if (!/^[a-z]{1,12}$/.test(sid) || !m || typeof m !== 'object') continue;
       const out = {};
       for (const [id, a] of Object.entries(m)) {
-        if (ID_OK.test(id) && a && typeof a === 'object' && VSET.has(a.v) && typeof a.h === 'string' && a.h.length >= 1 && a.h.length <= 20) out[id] = { v: a.v, h: a.h, ...noteKept(a.v, a.m) };
+        if (ID_OK.test(id) && a && typeof a === 'object' && VSET.has(a.v) && typeof a.h === 'string' && a.h.length >= 1 && a.h.length <= 20) out[id] = { v: a.v, h: a.h, ...codesKept(a.v, a.c), ...noteKept(a.v, a.m) };
       }
       b.ans[sid] = out;
     }
@@ -120,10 +127,18 @@ export const todayStr = () => { const d = new Date(); const p = (n) => String(n)
 /** 내보내기 전에 빠진 것(비어 있으면 내보낼 수 있다). */
 export function exportProblems(R, scope, st) {
   const p = [];
+  const { live } = liveAnswers(R, scope, st.ans[scope]);
   if (!clean(st.rev.name, MAX.name)) p.push('검수자 이름을 적어 주세요.');
   if (!st.rev.lic) p.push('‘약사 면허를 가지고 있습니다’에 표시해 주세요.');
-  if (!Object.keys(liveAnswers(R, scope, st.ans[scope]).live).length) p.push('판정한 항목이 아직 없습니다.');
+  if (!Object.keys(live).length) p.push('판정한 항목이 아직 없습니다.');
   if (st.refs.includes('other') && !clean(st.other, MAX.other)) p.push('‘기타’를 고르셨다면 참고한 자료의 이름을 적어 주세요.');
+  if (st.att) { // 확인서는 까닭까지 있어야 고칠 수 있다. 진행 상황 파일은 비어 있어도 내보낸다.
+    const no = (f) => R.items[scope].filter((it) => live[it.id] && f(live[it.id], it)).map((it) => it.no);
+    const say = (l, t) => { if (l.length) p.push(`${l.slice(0, 5).join('·')}번${l.length > 5 ? ` 외 ${l.length - 5}개` : ''}: ${t}`); };
+    say(no((a, it) => a.v === 'diff' && checksFor(R, scope, it).length && !(a.c && a.c.length)), '‘다르다’는 어긋난 기준을 하나 이상 골라 주세요.');
+    say(no((a) => a.v === 'diff' && !clean(a.m, MAX.note)), '‘다르다’는 고칠 말과 근거를 적어 주세요.');
+    say(no((a) => a.v === 'unsure' && !clean(a.m, MAX.note)), '‘모르겠다’는 무엇을 더 확인해야 하는지 적어 주세요.');
+  }
   return p;
 }
 
@@ -135,6 +150,9 @@ export function buildExport(R, scope, st) {
     const a = live[it.id];
     if (!a) continue;
     const o = { v: a.v, h: it.h };
+    const known = checksFor(R, scope, it).map(([k]) => k);
+    const c = a.v === 'diff' && a.c ? a.c.filter((k) => known.includes(k)) : [];
+    if (c.length) o.c = c;
     const m = a.v === 'ok' ? '' : clean(a.m, MAX.note);
     if (m) o.m = m;
     answers[it.id] = o;
@@ -229,7 +247,8 @@ export function parseImport(text, R, avail) {
     if (!ID_OK.test(id) || !cur.has(id)) { unknown++; continue; }
     if (!a || typeof a !== 'object' || !VSET.has(a.v)) { unknown++; continue; }
     if (a.h !== cur.get(id).h) { stale++; continue; }
-    answers[id] = { v: a.v, h: a.h, ...noteKept(a.v, a.m) };
+    const known = checksFor(R, o.scope, cur.get(id)).map(([k]) => k);
+    answers[id] = { v: a.v, h: a.h, ...codesKept(a.v, (Array.isArray(a.c) ? a.c : []).filter((k) => known.includes(k))), ...noteKept(a.v, a.m) };
   }
   const rv = o.reviewer && typeof o.reviewer === 'object' ? o.reviewer : {};
   return {

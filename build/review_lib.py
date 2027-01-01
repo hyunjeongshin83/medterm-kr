@@ -34,6 +34,19 @@ VERDICTS = ('ok', 'diff', 'unsure')
 REFS = ('health.kr', 'mfds', 'book', 'law', 'other')
 SCOPE_LABEL = {'names': '성분 한글명·국내 상품명', 'law': '약사법 쉬운 풀이'}
 STORE_NAME = 'pharmacist_reviews.json'
+# 판정 기준(초안 1판) — docs/약사검수_판정기준.md 와 같은 말이어야 한다(시험이 확인). 모두 맞으면 ‘맞다’, 하나라도 어긋나면 ‘다르다’(어긋난 기준 번호를 c 에 적음), 자료를 봐도 정할 수 없으면 ‘모르겠다’.
+CHECKS = {
+    'ing': [['I1', '영문 성분과 한글 이름이 같은 성분이다(염이나 이성질체가 다른 것으로 바뀌지 않았다).'],
+            ['I2', '한글 이름이 식약처 허가 정보에서 쓰는 표기와 같다.'],
+            ['I3', '‘다른 표기’가 있으면 그것도 같은 성분을 가리킨다.']],
+    'brand': [['B1', '국내에서 허가가 살아 있는 품목의 이름이고 철자가 맞다.'],
+              ['B2', '그 품목의 주성분이 여기 적힌 성분이다.'],
+              ['B3', '같은 상품명이 제형이나 품목에 따라 다른 성분(염 포함)이나 복합제를 뜻하지 않는다.']],
+    'law': [['L1', '조문 번호와 시행 상태가 현행 약사법과 같다.'],
+            ['L2', '누가, 무엇을, 해야 하는지·할 수 있는지·하면 안 되는지가 원문과 같다.'],
+            ['L3', '빠지면 잘못 행동하게 되는 단서나 예외가 빠지지 않았다.'],
+            ['L4', '약국 실무에서 쓰는 뜻과 어긋나거나 오해를 부르는 말이 없다.']],
+}
 AI_NAME = 'ai_prereview.json'        # AI 1차 검토(참고 의견) — tools/ai_prereview.py 가 만든다
 MAX_NAME, MAX_ORG, MAX_NOTE, MAX_OTHER = 40, 80, 300, 80
 MAX_FILE_BYTES = 1_000_000
@@ -163,22 +176,32 @@ def validate_submission(sub, items, today=None):
     unknown = [i for i in ans if i not in cur]
     if unknown:
         raise ReviewError(f'이 자료에 없는 항목 id 가 있습니다({len(unknown)}개: {", ".join(map(str, unknown[:5]))}) — 다른 판의 앱에서 만든 파일일 수 있습니다')
-    good, stale, notes = {}, [], {}
+    good, stale, notes, bare = {}, [], {}, []
+    known = {k: {c for c, _ in v} for k, v in CHECKS.items()}
     for iid, a in ans.items():
         if not isinstance(a, dict) or a.get('v') not in VERDICTS:
             raise ReviewError(f'{iid}: 판정(v)은 {"/".join(VERDICTS)} 중 하나여야 합니다')
         if not isinstance(a.get('h'), str) or not 1 <= len(a['h']) <= 20:
             raise ReviewError(f'{iid}: 내용 표시(h)가 없습니다')
         note = clean_text(a.get('m'), MAX_NOTE, f'{iid} 메모', one_line=False)
+        codes = a.get('c', [])
+        if not isinstance(codes, list) or any(c not in known[cur[iid].get('k', sid)] for c in codes) or (codes and a['v'] != 'diff'):
+            raise ReviewError(f'{iid}: 어긋난 기준(c)에 알 수 없는 값이 있거나 ‘다르다’가 아닌 판정에 붙어 있습니다')
         if a['h'] != cur[iid]['h']:
             stale.append(iid)
             continue
         good[iid] = {'v': a['v'], 'h': a['h']}
         if sub['attested']:
             good[iid]['a'] = 1
+        if codes:
+            good[iid]['c'] = sorted(set(codes))
         if note:
             notes[iid] = note
+        if sub['attested'] and ((a['v'] != 'ok' and not note) or (a['v'] == 'diff' and not codes)):
+            bare.append(iid)
     warns = [f'사전 내용이 바뀐 뒤라 반영하지 않은 판정 {len(stale)}개: ' + ', '.join(stale[:8]) + (' …' if len(stale) > 8 else '')] if stale else []
+    if bare:
+        warns.append(f'‘다르다·모르겠다’인데 어긋난 기준이나 고칠 말·이유가 비어 있는 판정 {len(bare)}개(약사에게 물어보세요): ' + ', '.join(bare[:8]) + (' …' if len(bare) > 8 else ''))
     if not good:
         raise ReviewError('지금 자료와 내용이 맞는 판정이 하나도 없습니다(앱 판이 달라 모든 항목이 바뀐 듯합니다). 새 판의 앱에서 다시 판정해 주세요')
     clean = {'scope': sid, 'reviewer': {'name': name, 'affiliation': org, 'public': rv['public']}, 'refs': sorted(set(refs)), 'refs_other': other, 'attested': sub['attested'],
@@ -244,7 +267,7 @@ def merge_submission(store, items, sub, license_verified, verified_on, reviewer_
     store['reviews'].sort(key=lambda r: (_pid_num(r['pid']), r['scope']))
     cnt = {v: sum(1 for a in sub_clean['answers'].values() if a['v'] == v) for v in VERDICTS}
     cur = {it['id']: it for it in items['items'][sid]}
-    flagged = [{'id': i, 'verdict': sub_clean['answers'][i]['v'], 'note': sub_clean['notes'].get(i, ''), 'item': cur[i]} for i in sub_clean['answers'] if sub_clean['answers'][i]['v'] != 'ok']
+    flagged = [{'id': i, 'verdict': sub_clean['answers'][i]['v'], 'codes': sub_clean['answers'][i].get('c', []), 'note': sub_clean['notes'].get(i, ''), 'item': cur[i]} for i in sub_clean['answers'] if sub_clean['answers'][i]['v'] != 'ok']
     flagged.sort(key=lambda f: f['item']['no'])
     return {'pid': pid, 'scope': sid, 'reviewer_raw': {'name': rv['name'], 'affiliation': rv['affiliation'], 'public': rv['public']}, 'attested': sub_clean['attested'],
             'count': len(sub_clean['answers']), 'verdicts': cnt, 'warnings': warns, 'flagged': flagged, 'created': sub_clean['created']}
@@ -318,7 +341,7 @@ def app_payload(data_dir):
     items = build_items(data_dir)
     store = load_store(os.path.join(data_dir, 'review', STORE_NAME))
     st = compute_status(items, store)
-    out = {'schema': 1, 'scopes': items['scopes'], 'items': items['items'], 'status': st['scopes'], 'asof': st['asof']}
+    out = {'schema': 1, 'scopes': items['scopes'], 'items': items['items'], 'checks': CHECKS, 'status': st['scopes'], 'asof': st['asof']}
     ai = load_ai(os.path.join(data_dir, 'review', AI_NAME), items)
     if ai:
         out['ai'] = {'made': ai['meta']['made'], 'items': ai['items']}
@@ -367,7 +390,7 @@ def check_store(store, items):
             errs.append(f'{where}: refs 에 알 수 없는 값')
         cur = {it['id'] for it in items['items'][r['scope']]}
         for iid, a in r.get('answers', {}).items():
-            if not isinstance(a, dict) or a.get('v') not in VERDICTS or not isinstance(a.get('h'), str) or set(a) - {'v', 'h', 'a'}:
+            if not isinstance(a, dict) or a.get('v') not in VERDICTS or not isinstance(a.get('h'), str) or set(a) - {'v', 'h', 'a', 'c'}:
                 errs.append(f'{where}.{iid}: 판정 기록 형식이 맞지 않습니다')
             if iid not in cur:
                 warns.append(f'{where}.{iid}: 지금 자료에 없는 항목(자료에서 빠진 듯)')

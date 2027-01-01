@@ -67,10 +67,10 @@ with tempfile.TemporaryDirectory() as td:
     import datetime
     t = datetime.date(2027, 1, 1)
     RL.merge_submission(st, items, sub('가', {'N-161': {'v': 'ok', 'h': h['N-161']}, unsure: {'v': 'ok', 'h': h[unsure]}}), True, '2027-01-01', today=t)
-    RL.merge_submission(st, items, sub('나', {'N-161': {'v': 'diff', 'h': h['N-161'], 'm': '비밀 메모'}}), True, '2027-01-01', today=t)
+    RL.merge_submission(st, items, sub('나', {'N-161': {'v': 'diff', 'h': h['N-161'], 'c': ['I2'], 'm': '비밀 메모'}}), True, '2027-01-01', today=t)
     open(os.path.join(d, 'review', RL.STORE_NAME), 'w', encoding='utf-8').write(RL.dump_store(st))
     rows = {r[0]: r for r in A.dataset(d)}
-    ok('모은 표: 113행 · 한 명이라도 다르다면 결론이 다르다 · AI와 비교', len(rows) == 113 and rows['N-161'][6:] == [2, 1, 1, 0, '다르다', '다름'] and rows[unsure][6:] == [1, 1, 0, 0, '맞다', '다름'] and rows['N-5640'][10:] == ['판정 전', ''], rows['N-161'])
+    ok('모은 표: 113행 · 한 명이라도 다르다면 결론이 다르다 · AI와 비교', len(rows) == 113 and rows['N-161'][6:] == [2, 1, 1, 0, '다르다', '다름', 'I2(1)'] and rows[unsure][6:] == [1, 1, 0, 0, '맞다', '다름', ''] and rows['N-5640'][10:] == ['판정 전', '', ''], rows['N-161'])
     ok('모은 표: 이름과 메모는 들어 있지 않음', '비밀 메모' not in json.dumps(list(rows.values()), ensure_ascii=False))
 
 print(f'AI 1차 검토 점검: {n - bad}개 통과, {bad}개 실패')

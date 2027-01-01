@@ -69,6 +69,18 @@ def sub(scope='names', ids=None, v='ok', attested=True, name='김약사', org='�
             'refs': list(refs), 'refs_other': '', 'attested': attested, 'answers': ans}
 good, warns = RL.validate_submission(sub(), IT, TODAY)
 ok('검증: 정상 제출 파일이 통과하고 항목 60개·확인서 표시(a)가 붙음', len(good['answers']) == 60 and all(a.get('a') == 1 for a in good['answers'].values()) and not warns and good['reviewer']['name'] == '김약사')
+cs = sub(ids=[NAMES[0]['id']], v='diff', notes={NAMES[0]['id']: '고칠 말'}); cs['answers'][NAMES[0]['id']]['c'] = ['I2', 'I1']
+gc, wc = RL.validate_submission(cs, IT, TODAY)
+ok('판정 기준: ‘다르다’의 어긋난 기준 번호(c)를 순서대로 담고, 다 적힌 확인서에는 경고가 없음', gc['answers'][NAMES[0]['id']]['c'] == ['I1', 'I2'] and not wc)
+ok('판정 기준: 어긋난 기준이나 고칠 말이 빈 확인서는 받되 몇 개인지 경고함', any('비어 있는 판정 1개' in w for w in RL.validate_submission(sub(ids=[NAMES[0]['id']], v='diff'), IT, TODAY)[1]))
+def c_bad(v, c):
+    s = sub(ids=[NAMES[0]['id']], v=v); s['answers'][NAMES[0]['id']]['c'] = c
+    try: RL.validate_submission(s, IT, TODAY)
+    except RL.ReviewError as e: return '어긋난 기준' in str(e)
+    return False
+ok('판정 기준: 이 항목에 없는 번호 · 목록이 아닌 값 · ‘맞다’에 붙은 번호는 거부', c_bad('diff', ['L1']) and c_bad('diff', 'I1') and c_bad('ok', ['I1']))
+_rule = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'docs', '약사검수_판정기준.md'), encoding='utf-8').read()
+ok('판정 기준: 문서에 적힌 기준이 코드(CHECKS)와 같은 말', all(f'| {c} | {t} |' in _rule for l in RL.CHECKS.values() for c, t in l))
 g2, _ = RL.validate_submission(sub(attested=False), IT, TODAY)
 ok('검증: 확인서에 동의하지 않은 파일(진행 상황)은 판정은 받되 확인서 표시(a)가 없음', len(g2['answers']) == 60 and not any('a' in a for a in g2['answers'].values()))
 def bad(msg_part, **kw):

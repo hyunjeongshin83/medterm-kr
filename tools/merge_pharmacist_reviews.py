@@ -65,6 +65,9 @@ def report_md(rep, warns, today):
         what = (f"{it['en']} → {it['ko']}" + (f" (다른 표기: {', '.join(it['alt'])})" if it.get('alt') else '') if it.get('k') == 'ing'
                 else f"{it['ko']}({it['en']})의 국내 상품명 ‘{it['b']}’" if it.get('k') == 'brand' else f"{it['a']} {it['t']} — 풀이: {it['pl']}")
         L.append(f"- **{it['no']}번 · {VNAME[f['verdict']]}** · {what}")
+        for c, t in RL.CHECKS[it.get('k', rep['scope'])]:
+            if c in f['codes']:
+                L.append(f'  - 어긋난 기준 {c}: {t}')
         if f['note']:
             L.append(f"  - 약사 메모: {f['note']}")
     L += ['', '고친 뒤에는 그 항목의 내용이 바뀌어 지난 판정이 ‘지난 판’이 됩니다. 고친 항목은 약사에게 다시 확인받아야 3단계가 됩니다.', '']
