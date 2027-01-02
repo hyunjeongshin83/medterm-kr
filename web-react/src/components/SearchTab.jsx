@@ -102,8 +102,8 @@ function StartCards({ onGo, onReview }) {
         <h2 id="todo-title" className="mb-2 text-body-bold">검색 말고도 할 수 있는 일</h2>
         <div id="todo" className={cx('grid gap-2.5', TODO.length > 1 && 'grid-cols-2')}>
           {TODO.map(([k, Icon, name, desc]) => (
-            <button key={k} type="button" data-go={k} onClick={() => onGo(k)} className="flex h-full w-full items-start gap-3 rounded-xl border border-line bg-surface p-3.5 text-left shadow-card hover:border-pri hover:shadow-card-hi lt-tree:flex-col lt-tree:gap-2">
-              <span className="flex h-10 w-10 flex-none items-center justify-center rounded-md bg-pri-soft text-pri"><Icon /></span>
+            <button key={k} type="button" data-go={k} onClick={() => onGo(k)} className="flex h-full w-full items-start gap-3 rounded-xl border border-line bg-surface p-3.5 text-left shadow-card hover:border-pri hover:shadow-card-hi lt-tree:flex-col lt-tree:gap-1.5 lt-tree:p-3">
+              <span className="flex h-10 w-10 flex-none items-center justify-center rounded-md bg-pri-soft text-pri lt-tree:h-9 lt-tree:w-9"><Icon /></span>
               <span className="min-w-0">
                 <b className="block text-hit-title">{name}</b>
                 <span className="mt-0.5 block text-small text-mut">{desc}</span>
@@ -225,14 +225,14 @@ export function SearchTab({ selectedId, onSelect, onJump, onGo, onReview }) {
             </button>
           )}
         </div>
-        <div className={cx('mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5', asked && 'lt-tree:hidden')}>
-          <span className="text-small text-hero-mut">예:</span>
+        <div className={cx('mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 lt-tree:-mx-4 lt-tree:flex-nowrap lt-tree:overflow-x-auto lt-tree:px-4 lt-tree:py-1 lt-tree:[scrollbar-width:none]', asked && 'lt-tree:hidden')}>
+          <span className="flex-none text-small text-hero-mut">예:</span>
           {SEARCH_EXAMPLES.map((ex) => (
             <button
               key={ex}
               type="button"
               onClick={() => setQ(ex)}
-              className="inline-flex min-h-9 items-center rounded-pill border border-hero-line bg-hero-chip px-3 text-small font-semibold text-hero-ink hover:border-hero-acc coarse:min-h-11 lt-tree:min-h-11"
+              className="inline-flex min-h-9 flex-none items-center rounded-pill border border-hero-line bg-hero-chip px-3 text-small font-semibold text-hero-ink hover:border-hero-acc coarse:min-h-11 lt-tree:min-h-11"
             >
               {ex}
             </button>
