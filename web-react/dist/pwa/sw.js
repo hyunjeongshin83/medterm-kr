@@ -1,11 +1,11 @@
 /* MedTerm-KR 서비스 워커 — 오프라인에서도 화면과 사전이 열리도록 파일을 보관한다.
    아래 VERSION 의 자리표시자는 빌드(build.mjs)가 파일 내용의 해시로 바꿔 쓴다. 내용이 바뀌면 새 보관함이 만들어지고 옛 것은 지워진다.
    같은 주소(origin)의 GET 요청만 다룬다. 서버 프록시(LLM 호출)처럼 다른 주소로 가는 요청이나 POST 는 건드리지 않는다. */
-const VERSION = '29fad350ae';
+const VERSION = '62a9dc93c6';
 const CACHE = 'medterm-kr-' + VERSION;
 const FILES = ['index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 // 화면 코드·자료·글꼴. 이름에 내용의 해시가 들어 있어 내용이 바뀌면 이름도 바뀐다(빌드가 채운다). 첫 이름은 화면 코드(app)다.
-const ASSETS = ['assets/app.fe1960fdd9.js', 'assets/new.8e7b1d2f0d.json', 'assets/product.8ebb322ef8.json', 'assets/Pretendard-Regular.01dd73155f.woff2', 'assets/Pretendard-SemiBold.4247dc5e26.woff2', 'assets/Pretendard-Bold.78eb71c331.woff2', 'assets/Gaegu-Bold.9eff85ebcd.woff2'];
+const ASSETS = ['assets/app.a6b722c81e.js', 'assets/new.8e7b1d2f0d.json', 'assets/product.8ebb322ef8.json', 'assets/Pretendard-Regular.01dd73155f.woff2', 'assets/Pretendard-SemiBold.4247dc5e26.woff2', 'assets/Pretendard-Bold.78eb71c331.woff2', 'assets/Gaegu-Bold.9eff85ebcd.woff2'];
 
 /** 새 판을 통째로 받는다. 이름이 같은 자료는 옛 보관함에 있으면 다시 내려받지 않고 옮긴다. */
 async function fill() {

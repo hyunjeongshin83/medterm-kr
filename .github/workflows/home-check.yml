@@ -37,6 +37,10 @@ jobs:
       - name: 공개판 시험
         working-directory: web-react
         run: MEDTERM_DIST="$PWD/../_lite/dist" node tests/lite.cjs
+      - name: 처음 여는 시간
+        if: ${{ !cancelled() }}
+        working-directory: web-react
+        run: node tools/load_time.cjs http://localhost:8801/app/ http://localhost:8802/app/
       - name: 사진 찍기
         if: ${{ !cancelled() }}
         working-directory: web-react

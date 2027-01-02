@@ -290,6 +290,8 @@ const appJs = [
   ...['bench.js', 'core.js', ...LAYERS_JS].map((f) => read(JS_DIR, f)),
   await bundle(true, 'web'),
   "if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });",
+  // 글꼴(약 800 KB)은 화면이 뜬 뒤에 켠다. 먼저 받으면 느린 연결에서 화면 코드와 자리를 다퉈 검색이 늦게 열린다.
+  "window.addEventListener('load', function () { var f = document.getElementById('fonts'); if (f) setTimeout(function () { f.media = 'all'; }, 0); });",
 ].filter(Boolean).join('\n;\n');
 const appFile = asset('app', 'js', appJs);
 const fontFiles = FONTS.map(([family, weight, file]) => [family, weight, asset(file.replace(/\.(subset|accent)?\.?woff2$/, ''), 'woff2', readFileSync(path.join(ROOT, 'fonts', file)))]);
@@ -314,7 +316,8 @@ const pwaIndex = `<!doctype html>
 ${pwaHead}
 ${NOTICE}
 <style>html{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-${[fontUrlCss('', fontFiles), tokensCss, xyflowCss, read(DIST, 'tw.css')].join('\n')}</style>
+${[tokensCss, xyflowCss, read(DIST, 'tw.css')].join('\n')}</style>
+<style id="fonts" media="print">${fontUrlCss('', fontFiles)}</style>
 <script defer src="${appFile}"></script>
 </head>
 <body>
@@ -334,10 +337,12 @@ writeFileSync(path.join(PWA, 'sw.js'), read(ROOT, 'pwa', 'sw.template.js').repla
 
 /* 6) 공개 주소의 첫 문서(dist/site_index.html): 나란히 보기와 같은 틀이 앱을 안에 담지 않고 옆의 app/ 폴더(= dist/pwa)를 연다. 글꼴도 그 폴더의 것을 쓴다. */
 const siteBody = read(ROOT, 'showcase', 'showcase.html')
-  .replace('{{FONT_CSS}}', () => fontUrlCss('app/', fontFiles.filter(([family, weight]) => family === 'Gaegu' || weight !== 600)))
+  .replace('{{FONT_CSS}}', '')
   .replace(/\{\{VERSION\}\}/g, VERSION).replace('{{APP_ATTR}}', ' data-url="app/"').replace('{{APP_SRC}}', '');
 if (/\{\{[A-Z_]+\}\}/.test(siteBody)) throw new Error('site_index: 틀의 자리표시자가 남아 있습니다');
-writeFileSync(path.join(DIST, 'site_index.html'), showcaseStandalone.replace(showcaseBody, () => siteBody).replace('<title>', '<meta name="referrer" content="strict-origin-when-cross-origin">\n<title>'));
+writeFileSync(path.join(DIST, 'site_index.html'), showcaseStandalone.replace(showcaseBody, () => siteBody).replace('<title>', '<meta name="referrer" content="strict-origin-when-cross-origin">\n<title>')
+  // 틀의 글꼴은 안의 앱이 다 열린 뒤에 켠다(앱과 같은 파일이라 다시 받지 않는다).
+  .replace('</head>', () => `<style id="fonts" media="print">${fontUrlCss('app/', fontFiles.filter(([family, weight]) => family === 'Gaegu' || weight !== 600))}</style>\n<script>window.addEventListener('load', function () { document.getElementById('fonts').media = 'all'; });</script>\n</head>`));
 writeFileSync(path.join(PWA, '.nojekyll'), '');
 
 const assetsKb = assets.map((f) => `${f} ${(readFileSync(path.join(PWA, f)).length / 1024).toFixed(0)} KB`).join(' · ');
