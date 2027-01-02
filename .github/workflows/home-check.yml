@@ -41,19 +41,20 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: web-react
         run: node tools/home_shots.cjs http://localhost:8801/ http://localhost:8802/ ../_shots
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: home-shots, path: _shots }
       - name: 점수
         if: ${{ !cancelled() }}
+        timeout-minutes: 12
         working-directory: _qa
         run: |
-          for v in old:8801 new:8802; do n=${v%%:*}; p=${v##*:}
-            M="https://hyunjeongshin83.github.io/medterm-kr/=http://localhost:$p/"
-            for s in run_qa deep_scan score_v3; do node claude-qa/$s.mjs --only T90,T91 --out "$PWD/../_score/$n" --map "$M" || echo "$s 멈춤"; done
-            echo "===== $n"; cat ../_score/$n/score*.md 2>/dev/null || ls -R ../_score/$n
-          done
+          one() {
+            M="https://hyunjeongshin83.github.io/medterm-kr/=http://localhost:$2/"
+            for s in run_qa deep_scan score_v3; do timeout 220 node claude-qa/$s.mjs --only T90,T91 --out "$PWD/../_score/$1" --map "$M" > ../$1-$s.log 2>&1 || echo "$1 $s 멈춤"; done
+          }
+          one old 8801 & one new 8802 & wait
+          for n in old new; do echo "===== $n"; tail -n 15 ../$n-*.log; find ../_score/$n -name 'score*.md' -exec cat {} +; done
       - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: home-check
-          path: |
-            _shots
-            _score
+        if: ${{ !cancelled() }}
+        with: { name: home-score, path: _score }

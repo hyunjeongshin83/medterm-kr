@@ -100,19 +100,17 @@ function StartCards({ onGo, onReview }) {
     <>
       <section aria-labelledby="todo-title" className="mb-4">
         <h2 id="todo-title" className="mb-2 text-body-bold">검색 말고도 할 수 있는 일</h2>
-        <ul id="todo" className={cx('grid gap-2.5', TODO.length > 1 && 'grid-cols-2')}>
+        <div id="todo" className={cx('grid gap-2.5', TODO.length > 1 && 'grid-cols-2')}>
           {TODO.map(([k, Icon, name, desc]) => (
-            <li key={k}>
-              <button type="button" data-go={k} onClick={() => onGo(k)} className="flex h-full w-full items-start gap-3 rounded-xl border border-line bg-surface p-3.5 text-left shadow-card hover:border-pri hover:shadow-card-hi lt-tree:flex-col lt-tree:gap-2">
-                <span className="flex h-10 w-10 flex-none items-center justify-center rounded-md bg-pri-soft text-pri"><Icon /></span>
-                <span className="min-w-0">
-                  <b className="block text-hit-title">{name}</b>
-                  <span className="mt-0.5 block text-small text-mut">{desc}</span>
-                </span>
-              </button>
-            </li>
+            <button key={k} type="button" data-go={k} onClick={() => onGo(k)} className="flex h-full w-full items-start gap-3 rounded-xl border border-line bg-surface p-3.5 text-left shadow-card hover:border-pri hover:shadow-card-hi lt-tree:flex-col lt-tree:gap-2">
+              <span className="flex h-10 w-10 flex-none items-center justify-center rounded-md bg-pri-soft text-pri"><Icon /></span>
+              <span className="min-w-0">
+                <b className="block text-hit-title">{name}</b>
+                <span className="mt-0.5 block text-small text-mut">{desc}</span>
+              </span>
+            </button>
           ))}
-        </ul>
+        </div>
       </section>
       {onReview && (
         <section id="review-invite" aria-labelledby="invite-title" className="mb-5 flex items-center justify-between gap-4 rounded-xl border border-rev-line bg-rev-bg p-4 lt-tree:flex-col lt-tree:items-stretch lt-tree:gap-3">
