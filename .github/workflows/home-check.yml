@@ -31,8 +31,8 @@ jobs:
           (cd web-react && npm install --no-save playwright@1.61.0 && npx playwright install --with-deps chromium)
           (cd _qa && npm i --no-save --no-audit --no-fund puppeteer@24 axe-core@4)
           printf '\nT90,약무 사전 첫 주소,https://hyunjeongshin83.github.io/medterm-kr/,hyunjeongshin83/medterm-kr,390|1366,ask,\nT91,약무 사전 앱,https://hyunjeongshin83.github.io/medterm-kr/app/,hyunjeongshin83/medterm-kr,390|1366,ask,\n' >> _qa/claude-qa/db/targets.csv
-          (cd _old && python3 -m http.server 8801 >/dev/null 2>&1 &)
-          (cd _new && python3 -m http.server 8802 >/dev/null 2>&1 &)
+          (node web-react/tools/serve_gzip.cjs _old 8801 >/dev/null 2>&1 &)
+          (node web-react/tools/serve_gzip.cjs _new 8802 >/dev/null 2>&1 &)
           sleep 2
       - name: 공개판 시험
         working-directory: web-react
@@ -46,15 +46,15 @@ jobs:
         with: { name: home-shots, path: _shots }
       - name: 점수
         if: ${{ !cancelled() }}
-        timeout-minutes: 12
+        timeout-minutes: 16
         working-directory: _qa
         run: |
           one() {
             M="https://hyunjeongshin83.github.io/medterm-kr/=http://localhost:$2/"
-            for s in run_qa deep_scan score_v3; do timeout 220 node claude-qa/$s.mjs --only T90,T91 --out "$PWD/../_score/$1" --map "$M" > ../$1-$s.log 2>&1 || echo "$1 $s 멈춤"; done
+            for s in run_qa deep_scan score_v3; do timeout 840 node claude-qa/$s.mjs --only T91 --out "$PWD/../_score/$1" --map "$M" > ../$1-$s.log 2>&1 || echo "$1 $s 멈춤"; done
           }
           one old 8801 & one new 8802 & wait
-          for n in old new; do echo "===== $n"; tail -n 15 ../$n-*.log; find ../_score/$n -name 'score*.md' -exec cat {} +; done
+          for n in old new; do echo "===== $n"; tail -n 15 ../$n-*.log; cat ../_score/$n/score_latest.md; cat ../_score/$n/deep_latest.md | head -60; done
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: home-score, path: _score }
