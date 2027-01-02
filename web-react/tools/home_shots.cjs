@@ -16,6 +16,19 @@ const SIZES = [['phone', { viewport: { width: 390, height: 844 }, deviceScaleFac
       await p.goto(url + (hash || '')); await p.waitForTimeout(3500);
       if (css) { await p.addStyleTag({ content: css }); await p.waitForTimeout(200); }
       await p.screenshot({ path: path.join(OUT, `${size}_${name}.jpg`), type: 'jpeg', quality: 82 });
+      // 사진을 못 여는 곳에서도 배치를 확인할 수 있게 자리와 줄 수를 글로 남긴다.
+      if (/app$|navy|review/.test(name)) {
+        const m = await p.evaluate(() => {
+          const R = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); };
+          const lines = (e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; };
+          const q = (s) => document.querySelector(s);
+          const art = q('#panel-search section svg[viewBox="0 0 160 112"]'); const title = q('#hero-title');
+          return { note: R(q('[role="note"]')), hero: R(title.closest('section')), title: [R(title), lines(title) + '줄'], art: R(art), q: R(q('#q')),
+            chips: [...title.closest('section').querySelectorAll('button')].map(R), todo: [...document.querySelectorAll('#todo button')].map((b) => [b.querySelector('b').textContent, R(b), lines(b.querySelector('b')) + '+' + lines(b.querySelector('b + span')) + '줄']),
+            invite: R(q('#review-invite')), inviteBtn: R(q('#review-invite button')), cat: R(q('#cat-title')), firstCard: R(q('#panel-search ul.feed-grid button')), bar: R(q('[data-variant="bottom"]')), docOver: document.documentElement.scrollHeight - innerHeight, xOver: document.documentElement.scrollWidth - innerWidth };
+        });
+        console.log('배치', size, name, JSON.stringify(m));
+      }
       if (size === 'phone' && name === 'new-navy') {
         await p.evaluate(() => { document.getElementById('center').scrollTop = 420; }); await p.waitForTimeout(200);
         await p.screenshot({ path: path.join(OUT, 'phone_new-navy_2.jpg'), type: 'jpeg', quality: 82 });
