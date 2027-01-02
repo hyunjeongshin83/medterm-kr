@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { idFromHash, isNarrow, isPhone, layers, writeHash } from './lib/mt.js';
+import { HAS_REVIEW, idFromHash, isNarrow, isPhone, layers, writeHash } from './lib/mt.js';
 import { useMedia } from './lib/useMedia.js';
 import { scrollToCard } from './lib/scroll.js';
 import { Topbar } from './components/Topbar.jsx';
@@ -132,6 +132,11 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onReview);
   }, []);
 
+  // 첫 화면의 할 일 칸: 그 탭으로 가고, 누르던 칸이 사라지므로 포커스는 그 탭으로 옮긴다.
+  const go = (t) => { changeTab(t); document.getElementById(`tab-${t}`)?.focus(); };
+  // 첫 화면의 ‘약사 검수 참여하기’: 데이터·한계 탭의 참여 카드를 펼치고 내려간다(주소 #review 와 같은 동작).
+  const openReview = () => { changeTab('about'); setReviewReq((n) => n + 1); };
+
   // 하단 출처 표기의 "자세히": 데이터·한계 탭으로 가서 "출처 표기와 이용 조건" 카드로 내려간다(탭이 그려진 다음 틱에서 이동).
   const openSources = () => {
     changeTab('about');
@@ -175,10 +180,11 @@ export default function App() {
           onCloseDrawer={() => setNavOpen(false)}
           inert={inspDrawer}
         />
-        <main id="center" ref={centerRef} tabIndex={-1} className={cx('center-pad min-h-0 overflow-auto focus:outline-none', phone ? 'pb-6' : 'pb-12')} {...inertProps(bgInert)}>
+        {/* relative: 본문 안의 화면 읽기용 숨은 글(sr-only, 위치 absolute)이 이 스크롤 상자 밖으로 나가 문서를 늘리지 않게 한다(휴대폰 하단 메뉴 밑 빈칸의 원인이었음). */}
+        <main id="center" ref={centerRef} tabIndex={-1} className={cx('center-pad relative min-h-0 overflow-auto focus:outline-none', phone ? 'pb-6' : 'pb-12')} {...inertProps(bgInert)}>
           {!phone && <Tabs tab={tab} onChange={changeTab} />}
           <div className="mx-auto w-full max-w-[60rem] lt-tree:pt-4">
-            <Panel id="search" active={tab === 'search'}><SearchTab selectedId={selectedId} onSelect={selectVtm} onJump={jump} /></Panel>
+            <Panel id="search" active={tab === 'search'}><SearchTab selectedId={selectedId} onSelect={selectVtm} onJump={jump} onGo={go} onReview={HAS_REVIEW ? openReview : null} /></Panel>
             {layers && layers.hasProducts && <Panel id="product" active={tab === 'product'}>{seen.product && <ProductTab onSelect={selectVtm} seed={seed} />}</Panel>}
             {layers && layers.hasNew && <Panel id="new" active={tab === 'new'}>{seen.new && <NewTab onSelect={selectVtm} seed={seed} />}</Panel>}
             {layers && layers.hasLaw && <Panel id="law" active={tab === 'law'}>{seen.law && <LawTab onJump={jump} />}</Panel>}

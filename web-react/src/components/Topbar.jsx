@@ -30,7 +30,7 @@ export const Topbar = forwardRef(function Topbar({ navOpen, onToggleNav, inert }
           <h1 className="font-hand text-title-brand text-ink">
             MedTerm-KR <small className="font-sans text-caption font-normal text-mut">v{APP_VERSION}{LITE ? ' · 공개 미리보기(초안)' : ''}</small>
           </h1>
-          <p className="mt-0.5 text-caption text-mut lt-tree:hidden">약무용어 전자사전 · 온톨로지(VTM→VMP→AMP) · LLM 답변 근거 검증</p>
+          <p className="mt-0.5 text-caption text-mut lt-tree:hidden">약사와 약학대학생을 위한 약무용어 사전</p>
         </div>
         {/* 휴대폰(≤699px)에서만 보이는 앱 막대 오른쪽 버튼: 분류 트리 서랍 열기. 접근 가능한 이름은 "분류 탐색". */}
         <button

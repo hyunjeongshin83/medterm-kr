@@ -118,7 +118,7 @@ const bodyText = (page) => page.evaluate(() => document.body.innerText);
 
   /* ───── 4) 나란히 보기 ───── */
   for (const [label, w, h, mobile] of [['컴퓨터 폭(1440)', 1440, 900, false], ['휴대폰 폭(390)', 390, 800, true]]) {
-    const { ctx, page } = await open(browser, 'MedTerm-KR_showcase.html', w, h, { mobile, wait: '#sc' });
+    const { ctx, page } = await open(browser, 'MedTerm-KR_showcase.html', w, h, { mobile, wait: '#sc', hash: mobile ? undefined : 'split' });
     await page.waitForTimeout(2500);
     const frames = page.frames().filter((f) => f !== page.mainFrame());
     const texts = [];

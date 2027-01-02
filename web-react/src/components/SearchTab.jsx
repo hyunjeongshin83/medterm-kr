@@ -4,7 +4,7 @@ import { SEARCH_EXAMPLES } from '../lib/samples.js';
 import { buildAz } from '../lib/tree.js';
 import { ATC1_KO, ATC_GROUPS, groupsOf } from '../lib/atc1.js';
 import { Badge, Btn, Card, INPUT_CLS, StatusBadge, cx } from './ui.jsx';
-import { IconChevron, IconClose, IconSearch } from './icons.jsx';
+import { IconArrow, IconBook, IconChevron, IconClose, IconFlask, IconPill, IconSearch, IconShield } from './icons.jsx';
 import { PillArt } from './PillArt.jsx';
 import { Thumb } from './Thumb.jsx';
 import { ExtCard, nf } from './ExtParts.jsx';
@@ -86,7 +86,50 @@ function CrossHits({ q, onJump }) {
   );
 }
 
-export function SearchTab({ selectedId, onSelect, onJump }) {
+// 처음 온 사람에게 보여 주는 할 일 네 가지. 해당 자료가 담기지 않은 판에서는 그 칸을 그리지 않는다.
+const TODO = [
+  ...(layers && layers.hasProducts ? [['product', IconPill, '국내 제품 찾기', '제품 이름으로 성분과 규격을 봅니다.']] : []),
+  ...(layers && layers.hasLaw ? [['law', IconBook, '약사법 용어 보기', '법 용어를 쉬운 말로 풀었습니다.']] : []),
+  ...(layers && layers.hasNew ? [['new', IconFlask, '최근 승인·임상 보기', '미국 신약 승인과 임상시험입니다.']] : []),
+  ['verify', IconShield, 'AI 답변 점검하기', '붙여 넣은 답을 사전과 맞춰 봅니다.'],
+];
+
+/** 첫 화면의 할 일 칸과 약사 검수 참여 안내. 검색어나 분류를 고르면 접는다(결과가 먼저 보이게). */
+function StartCards({ onGo, onReview }) {
+  return (
+    <>
+      <section aria-labelledby="todo-title" className="mb-4">
+        <h2 id="todo-title" className="mb-2 text-body-bold">검색 말고도 할 수 있는 일</h2>
+        <ul id="todo" className={cx('grid gap-2.5', TODO.length > 1 && 'grid-cols-2')}>
+          {TODO.map(([k, Icon, name, desc]) => (
+            <li key={k}>
+              <button type="button" data-go={k} onClick={() => onGo(k)} className="flex h-full w-full items-start gap-3 rounded-xl border border-line bg-surface p-3.5 text-left shadow-card hover:border-pri hover:shadow-card-hi lt-tree:flex-col lt-tree:gap-2">
+                <span className="flex h-10 w-10 flex-none items-center justify-center rounded-md bg-pri-soft text-pri"><Icon /></span>
+                <span className="min-w-0">
+                  <b className="block text-hit-title">{name}</b>
+                  <span className="mt-0.5 block text-small text-mut">{desc}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {onReview && (
+        <section id="review-invite" aria-labelledby="invite-title" className="mb-5 flex items-center justify-between gap-4 rounded-xl border border-rev-line bg-rev-bg p-4 lt-tree:flex-col lt-tree:items-stretch lt-tree:gap-3">
+          <div className="min-w-0">
+            <h2 id="invite-title" className="text-body-bold text-rev-ink">약사이신가요? 확인을 도와주세요</h2>
+            <p className="mt-0.5 text-small text-ink">한글 이름과 상품명은 아직 초안입니다. 항목마다 ‘맞다·다르다’를 표시해 주시면 그 확인을 모아 확정합니다.</p>
+          </div>
+          <button type="button" onClick={onReview} className="inline-flex min-h-12 flex-none items-center justify-center gap-2 rounded-lg bg-rev-fill px-4 text-body font-bold text-on-pri hover:opacity-90">
+            약사 검수 참여하기 <IconArrow size={18} />
+          </button>
+        </section>
+      )}
+    </>
+  );
+}
+
+export function SearchTab({ selectedId, onSelect, onJump, onGo, onReview }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState(''); // '' = 전체, 아니면 ATC 대분류 글자
   const [limit, setLimit] = useState(PAGE);
@@ -147,15 +190,19 @@ export function SearchTab({ selectedId, onSelect, onJump }) {
       {/* 히어로: 검색 입력이 첫눈에 들어오게. 입력 높이 48px, 지우기 버튼 44px.
           휴대폰(≤699px)에서는 검색어를 쓰는 순간 안내(제목·수록 수·예시·도움말)를 접어, 결과 카드가 첫 화면(하단 탭 막대 위)에 바로 보이게 한다.
           접은 안내는 화면에서만 숨기고(sr-only) 제목은 구역 이름(aria-labelledby)으로 남긴다. 검색어를 지우면 다시 펼쳐진다. 넓은 화면은 그대로. */}
-      <section aria-labelledby="hero-title" className={cx('relative mb-4 overflow-hidden rounded-xl border border-line bg-pri-soft p-5 shadow-card', asked ? 'lt-tree:mb-2.5 lt-tree:p-2.5' : 'lt-tree:p-4')}>
-        <PillArt className={cx('pointer-events-none absolute right-2 top-2 h-[5.25rem] w-auto lt-tree:right-1.5 lt-tree:top-3 lt-tree:h-[4.5rem]', asked && 'lt-tree:hidden')} />
-        <div className={cx('relative pr-24', asked ? 'lt-tree:sr-only' : 'lt-tree:pr-20')}>
-          <h2 id="hero-title" className="text-heading-l text-ink">어떤 성분을 찾으세요?</h2>
-          <p className="mt-1 text-small text-mut">
-            핵심 성분 {c.VTM}개 · 제형·용량(VMP) {c.VMP}개 · 제품(AMP) {c.AMP}개{nExt ? <>, 확장 수록 {nf(nExt)}개 성분(자동 수집 초안)</> : null}이 수록되어 있습니다. <span className="whitespace-nowrap">(자료 기준 {META.built_at})</span>
+      <section aria-labelledby="hero-title" className={cx('on-hero relative mb-4 overflow-hidden rounded-xl border border-hero-line bg-hero p-5 text-hero-ink shadow-card', asked ? 'lt-tree:mb-2.5 lt-tree:p-2.5' : 'lt-tree:p-4')}>
+        <PillArt className={cx('pointer-events-none absolute right-3 top-3 h-[5.25rem] w-auto lt-tree:hidden')} />
+        <div className={cx('relative pr-28 lt-tree:pr-0', asked && 'lt-tree:sr-only')}>
+          <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption-medium">
+            <span className="rounded-pill bg-notice-bg px-2.5 py-0.5 text-notice-ink">약사 검수 전 초안</span>
+            <span className="text-hero-acc">약사 · 약학대학생용</span>
+          </p>
+          <h2 id="hero-title" className="text-heading-l">약 이름·분류·코드를 한 번에 찾는 약무용어 사전</h2>
+          <p className="mt-1 text-small text-hero-mut">
+            핵심 성분 {c.VTM}개{nExt ? <>와 확장 수록 {nf(nExt)}개 성분(자동 수집 초안)을</> : '를'} 담았습니다. <span className="whitespace-nowrap">자료 기준 {META.built_at}</span>
           </p>
         </div>
-        <div className={cx('relative mt-4', asked && 'lt-tree:mt-0')}>
+        <div className={cx('relative mt-4 text-ink', asked && 'lt-tree:mt-0')}>
           <span aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-mut"><IconSearch /></span>
           <input
             ref={inputRef}
@@ -181,24 +228,22 @@ export function SearchTab({ selectedId, onSelect, onJump }) {
           )}
         </div>
         <div className={cx('mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5', asked && 'lt-tree:hidden')}>
-          <span className="text-small text-mut">예:</span>
+          <span className="text-small text-hero-mut">예:</span>
           {SEARCH_EXAMPLES.map((ex) => (
             <button
               key={ex}
               type="button"
               onClick={() => setQ(ex)}
-              className="inline-flex min-h-9 items-center rounded-pill border border-line bg-surface px-3 text-small font-semibold text-pri hover:border-pri coarse:min-h-11 lt-tree:min-h-11"
+              className="inline-flex min-h-9 items-center rounded-pill border border-hero-line bg-hero-chip px-3 text-small font-semibold text-hero-ink hover:border-hero-acc coarse:min-h-11 lt-tree:min-h-11"
             >
               {ex}
             </button>
           ))}
         </div>
-        <p className={cx('mt-3 text-small text-mut', asked && 'lt-tree:hidden')}>분류 이름(PPI·진통제)이나 ID(MT:VTM:7646, RxCUI 7646)로도 찾을 수 있습니다.</p>
-        <p className={cx('mt-1.5 text-small text-mut', asked && 'lt-tree:hidden')}>
-          <span className="lt-tree:hidden">왼쪽 ATC 트리에서도 탐색할 수 있고, 성분을 선택하면 상세가 표시됩니다.</span>
-          <span className="hidden lt-tree:inline">성분을 누르면 상세가 아래에서 올라옵니다. 분류 트리는 위쪽 ‘분류’ 버튼으로 엽니다.</span>
-        </p>
+        <p className={cx('mt-3 text-small text-hero-mut', asked && 'lt-tree:hidden')}>분류 이름(PPI·진통제)이나 RxCUI 번호로도 찾을 수 있습니다.</p>
       </section>
+
+      {!asked && !cat && onGo && <StartCards onGo={onGo} onReview={onReview} />}
 
       {/* 분류로 찾기: ATC 대분류 칩(휴대폰에서는 옆으로 밀어 보기, 넓은 화면에서는 줄바꿈) */}
       {asked && onJump && <CrossHits q={q} onJump={onJump} />}

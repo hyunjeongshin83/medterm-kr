@@ -103,18 +103,18 @@ const noErr = (label, page) => ck(label + ': 콘솔·페이지 오류 없음, �
 
   /* ───── 1. 데스크톱 1440×900(공유 바깥틀): 두 칸이 뜨고 서로 독립으로 동작 ───── */
   {
-    const { ctx, page } = await open(browser, WRAPPED, 1440, 900);
+    const { ctx, page } = await open(browser, WRAPPED, 1440, 900, { hash: 'split' });
     ck('제목 "MedTerm-KR"(공유 페이지 이름 그대로)', (await page.title()) === 'MedTerm-KR', await page.title());
     const s = await ready(page);
     // 앱 안에서 주소(#…)를 바꾸는 동작이 바깥 문서 주소로 풀려 화면이 통째로 다시 열리던 결함(about:srcdoc)을 막는 시험: 이후 하위 화면의 새 이동이 없어야 한다.
     const navs = []; page.on('framenavigated', (f) => { if (f !== page.mainFrame()) navs.push(f.url().slice(0, 80)); });
     ck(`나란히 보기: 웹앱 칸 · 모바일 앱 칸이 모두 뜸(${s.ms}ms)`, s.mode === 'split' && s.webUp && s.appUp && !s.timeout, s);
     const names = await page.locator('.seg button').allInnerTexts();
-    ck('보기 단추 3개(나란히 · 웹앱 · 모바일 앱), 처음에는 "나란히"가 눌림', JSON.stringify(names.map((t) => t.trim())) === JSON.stringify(['나란히', '웹앱', '모바일 앱']) && (await page.locator('.seg button').first().getAttribute('aria-pressed')) === 'true');
+    ck('보기 단추 3개(나란히 · 웹앱 · 모바일 앱), 주소 #split 이면 "나란히"가 눌림', JSON.stringify(names.map((t) => t.trim())) === JSON.stringify(['나란히', '웹앱', '모바일 앱']) && (await page.locator('.seg button').first().getAttribute('aria-pressed')) === 'true');
     const rw = await (await page.$('#fweb')).boundingBox(), rm = await (await page.$('#fmob')).boundingBox();
     ck('웹앱 칸은 넓게(900px 이상 · 높이 640px 이상), 휴대폰 틀 안쪽은 폭 374px 안팎(틀 392px − 테두리 18px)', rw.width >= 900 && rw.height >= 640 && Math.abs(rm.width - 374) <= 2 && rm.height >= 600, { web: [Math.round(rw.width), Math.round(rw.height)], phone: [Math.round(rm.width), Math.round(rm.height)] });
     ck('iframe 에 화면 읽기용 제목이 있음("MedTerm-KR 웹앱" · "MedTerm-KR 모바일 앱 미리보기")', (await page.locator('#fweb').getAttribute('title')) === 'MedTerm-KR 웹앱' && (await page.locator('#fmob').getAttribute('title')) === 'MedTerm-KR 모바일 앱 미리보기');
-    ck('"휴대폰에서 열기" 안내가 휴대폰 틀 아래에 있고 설치 파일 이름에 버전이 들어감', (await vis(page, '#open-phone')) && (await page.locator('#open-phone').innerText()).includes(`MedTerm-KR-${VERSION}.apk`));
+    ck('"휴대폰에서 열기" 안내가 휴대폰 틀 아래에 있고, 받을 곳이 없는 설치 파일을 말하지 않음', (await vis(page, '#open-phone')) && !/apk|설치 파일/.test(await page.locator('#open-phone').innerText()));
     const guide = await page.locator('#guide').innerText();
     ck('아래 안내 띠: 처음 쓰는 방법 3단계 · 확인해 주세요(약사 검수 전 초안 · 판단하지 않음 · 외부로 보내지 않음 · 리서치용)', ['처음 쓰는 방법', '약무·제도', '확인해 주세요', '약사 검수 전 초안', '개인별 복용량을 판단하지 않습니다', '외부 서버로 보내지 않습니다', '리서치용'].every((t) => guide.includes(t)), guide.slice(0, 120));
 
@@ -160,8 +160,8 @@ const noErr = (label, page) => ck(label + ': 콘솔·페이지 오류 없음, �
   /* ───── 2. 주소(#split · #web · #app)와 폭 경계 ───── */
   {
     const cases = [
-      [1440, 'app', 'app', false], [1440, 'web', 'web', false], [1440, 'split', 'split', false], [1440, '', 'split', false],
-      [1100, '', 'split', false], [1099, '', 'web', false], [1099, 'split', 'web', false], [900, 'app', 'app', false],
+      [1440, 'app', 'app', false], [1440, 'web', 'web', false], [1440, 'split', 'split', false], [1440, '', 'web', false],
+      [1100, '', 'web', false], [1100, 'split', 'split', false], [1099, '', 'web', false], [1099, 'split', 'web', false], [900, 'app', 'app', false],
       [760, '', 'web', false], [759, '', 'app', true], [759, 'web', 'app', true], [390, '', 'app', true],
     ];
     for (const [w, hash, want, narrow] of cases) {
@@ -172,6 +172,16 @@ const noErr = (label, page) => ck(label + ': 콘솔·페이지 오류 없음, �
         s.mode === want && (s.narrow === '1') === narrow && s.webOn === (want !== 'app') && s.appOn === (want !== 'web') && (narrow || splitBtn === (w >= 1100)) && !s.timeout, s);
       await ctx.close();
     }
+  }
+
+  /* ───── 2-1. PC 첫 화면: 웹앱 하나가 창을 채운다 ───── */
+  {
+    const { ctx, page } = await open(browser, WRAPPED, 1366, 900);
+    const s = await ready(page);
+    const r = await (await page.$('#fweb')).boundingBox();
+    ck('PC 첫 화면: 웹앱만 크게(창 폭 가득 · 위 띠 아래부터 창 바닥까지), 같은 화면을 두 번 보이지 않음', s.mode === 'web' && !s.appOn && r.width >= 1340 && r.y <= 60 && Math.abs(r.y + r.height - 900) <= 2, { s, r });
+    ck('PC 첫 화면: 무엇인지 한 줄과 "약사 검수 전 초안"이 위 띠에 있음', (await page.locator('.top .sub').innerText()).includes('약사 검수 전 초안'));
+    await ctx.close();
   }
 
   /* ───── 3. 휴대폰 390×844(터치): 앱만 화면 가득 + 아래 안내 ───── */
@@ -211,7 +221,7 @@ const noErr = (label, page) => ck(label + ': 콘솔·페이지 오류 없음, �
 
   /* ───── 6. 밝은/어두운 전환(data-theme) 전달: 공유 페이지의 전환이 두 앱 칸에도 닿는다 ───── */
   {
-    const { ctx, page } = await open(browser, WRAPPED, 1440, 900, { scheme: 'light' });
+    const { ctx, page } = await open(browser, WRAPPED, 1440, 900, { scheme: 'light', hash: 'split' });
     await ready(page);
     const bg = async (id) => (await frameOf(page, id)).evaluate(() => getComputedStyle(document.body).backgroundColor);
     const want = (m) => rgb('bg', m);
@@ -226,10 +236,10 @@ const noErr = (label, page) => ck(label + ': 콘솔·페이지 오류 없음, �
     await ctx.close();
   }
   {
-    const { ctx, page } = await open(browser, WRAPPED, 1440, 900, { scheme: 'dark' });
+    const { ctx, page } = await open(browser, WRAPPED, 1440, 900, { scheme: 'dark', hash: 'split' });
     await ready(page);
     const bg = async (id) => (await frameOf(page, id)).evaluate(() => getComputedStyle(document.body).backgroundColor);
-    ck('시스템이 어두울 때: 두 앱 칸은 어두운 토큰이고 틀(청록 바탕)은 그대로 읽힘', (await bg('fweb')) === rgb('bg', 'dark') && (await bg('fmob')) === rgb('bg', 'dark') && (await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgb(6, 65, 62)');
+    ck('시스템이 어두울 때: 두 앱 칸은 어두운 토큰이고 틀(짙은 남색 바탕)은 그대로 읽힘', (await bg('fweb')) === rgb('bg', 'dark') && (await bg('fmob')) === rgb('bg', 'dark') && (await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgb(10, 15, 26)');
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light')); await page.waitForTimeout(250);
     ck('시스템이 어두워도 공유 페이지가 밝게(data-theme=light)면 두 앱 칸은 밝은 토큰(전환이 우선)', (await bg('fweb')) === rgb('bg', 'light') && (await bg('fmob')) === rgb('bg', 'light'));
     await ctx.close();
@@ -237,7 +247,7 @@ const noErr = (label, page) => ck(label + ': 콘솔·페이지 오류 없음, �
 
   /* ───── 7. 독립 실행 파일 ───── */
   {
-    const { ctx, page } = await open(browser, STAND, 1440, 900);
+    const { ctx, page } = await open(browser, STAND, 1440, 900, { hash: 'split' });
     const s = await ready(page);
     ck('독립 실행 파일: 제목에 "웹앱과 모바일 앱", 두 칸이 모두 뜸', (await page.title()).includes('웹앱과 모바일 앱') && s.mode === 'split' && s.webUp && s.appUp && !s.timeout, s);
     noErr('독립 실행 파일', page);
@@ -248,7 +258,7 @@ const noErr = (label, page) => ck(label + ': 콘솔·페이지 오류 없음, �
   {
     const csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; frame-src 'none'; child-src 'none'; base-uri 'none'; form-action 'none'";
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-    await ctx.route('https://viewer.test/host', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><body style="margin:0"><iframe id="v" title="v" src="https://viewer.test/page" sandbox="allow-scripts" style="width:100vw;height:100vh;border:0"></iframe></body>' }));
+    await ctx.route('https://viewer.test/host', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><body style="margin:0"><iframe id="v" title="v" src="https://viewer.test/page#split" sandbox="allow-scripts" style="width:100vw;height:100vh;border:0"></iframe></body>' }));
     await ctx.route('https://viewer.test/page', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': csp }, body: wrappedHtml }));
     const other = []; await ctx.route(/^(?!https:\/\/viewer\.test\/)/, (r) => { other.push(r.request().url()); return r.abort(); });
     const page = await ctx.newPage(); page.setDefaultTimeout(15000);
@@ -258,7 +268,7 @@ const noErr = (label, page) => ck(label + ': 콘솔·페이지 오류 없음, �
     let page2 = null, kids = [];
     for (let i = 0; i < 150; i++) {
       await page.waitForTimeout(200);
-      page2 = page.frames().find((f) => f.url() === 'https://viewer.test/page');
+      page2 = page.frames().find((f) => f.url().startsWith('https://viewer.test/page'));
       kids = page2 ? page2.childFrames() : [];
       if (page2 && kids.length >= 2) {
         const ok = await Promise.all(kids.map((k) => k.evaluate(() => !!document.querySelector('#root > *')).catch(() => false)));
@@ -269,7 +279,7 @@ const noErr = (label, page) => ck(label + ': 콘솔·페이지 오류 없음, �
     ck('sandbox="allow-scripts" + CSP(script·style 인라인만, font·img 는 data: 만, frame-src none): 두 앱 칸이 모두 뜸', kids.length === 2 && okK.every(Boolean), { kids: kids.length, okK });
     ck('그 환경에서 CSP 위반("Refused to …") · 페이지 오류 · 바깥 요청이 없음(저장소 접근 거부 경고는 앱이 걸러 냄)', !msgs.some((m) => /Refused|Content Security/i.test(m)) && perr.length === 0 && other.length === 0, { msgs: msgs.slice(0, 4), perr: perr.slice(0, 2), other: other.slice(0, 2) });
     const st = page2 ? await page2.evaluate(() => ({ mode: document.getElementById('sc').dataset.mode, storage: (() => { try { void localStorage.length; return 'open'; } catch (e) { return 'blocked'; } })() })) : null;
-    ck('그 환경(저장소 접근이 막힘)에서도 틀이 보기 방식을 "나란히"로 정함', st && st.mode === 'split' && st.storage === 'blocked', st);
+    ck('그 환경(저장소 접근이 막힘)에서도 틀이 보기 방식을 "나란히"로 엶(주소 #split)', st && st.mode === 'split' && st.storage === 'blocked', st);
     // 막힌 환경의 앱 칸에서도 검색이 됨
     const k0 = kids[0];
     let typed = null; try { await k0.locator('#q').fill('오메프라졸'); await page.waitForTimeout(500); typed = await k0.locator('#panel-search').innerText(); } catch (e) { typed = 'ERR ' + e.message.slice(0, 80); }

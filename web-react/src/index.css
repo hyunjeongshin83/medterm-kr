@@ -12,6 +12,7 @@
   body { @apply m-0 bg-bg font-sans text-body text-ink; -webkit-text-size-adjust: 100%; word-break: keep-all; overflow-wrap: anywhere; }
   [hidden] { display: none !important; }
   :focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
+  .on-hero :focus-visible { outline-color: var(--hero-acc); }
   button, input, select, textarea { font: inherit; color: inherit; }
   h1, h2, h3, h4, p, ul, ol, dl, dd { margin: 0; }
   ul, ol { list-style: none; padding: 0; }

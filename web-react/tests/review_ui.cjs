@@ -84,6 +84,14 @@ function mergeDry(text, name, extra = []) {
     ck('"접기"를 누르면 다시 접힘', (await page.locator('[data-review-work]').count()) === 0 && (await page.locator('[data-review-open]').count()) === 1);
     noErr('주소·닫힌 상태', page); await ctx.close();
   }
+  // 본문 안의 숨은 글(sr-only)이 문서를 늘려 휴대폰 하단 메뉴 밑에 빈칸이 생기던 문제(2027-01-02)
+  for (const [w, h] of [[390, 844], [500, 900]]) {
+    const { ctx, page } = await open(browser, w, h, { hash: 'review' });
+    await page.waitForSelector('[data-review-work]'); await page.waitForTimeout(250);
+    const g = await page.evaluate(() => { const d = document.documentElement; return { over: d.scrollHeight - d.clientHeight, top: Math.round(d.scrollTop + document.body.scrollTop), bar: Math.round(document.querySelector('[data-variant="bottom"]').getBoundingClientRect().bottom), h: innerHeight }; });
+    ck(`휴대폰(${w}×${h}) #review: 하단 메뉴가 화면 바닥에 붙고 그 밑에 빈칸이 없음(문서 높이 = 창 높이)`, g.over <= 0 && g.top === 0 && g.bar === g.h, g);
+    await ctx.close();
+  }
   {
     const { ctx, page } = await open(browser, 1280, 900, { hash: 'review' });
     await page.waitForSelector('[data-review-work]'); await page.waitForTimeout(150);
@@ -125,6 +133,14 @@ function mergeDry(text, name, extra = []) {
   }
 
   /* ───── 3. 판정 → 확인서 내보내기 → 병합 도구 검증 ───── */
+  // 본문 안의 숨은 글(sr-only)이 문서를 늘려 휴대폰 하단 메뉴 밑에 빈칸이 생기던 문제(2027-01-02)
+  for (const [w, h] of [[390, 844], [500, 900]]) {
+    const { ctx, page } = await open(browser, w, h, { hash: 'review' });
+    await page.waitForSelector('[data-review-work]'); await page.waitForTimeout(250);
+    const g = await page.evaluate(() => { const d = document.documentElement; return { over: d.scrollHeight - d.clientHeight, top: Math.round(d.scrollTop + document.body.scrollTop), bar: Math.round(document.querySelector('[data-variant="bottom"]').getBoundingClientRect().bottom), h: innerHeight }; });
+    ck(`휴대폰(${w}×${h}) #review: 하단 메뉴가 화면 바닥에 붙고 그 밑에 빈칸이 없음(문서 높이 = 창 높이)`, g.over <= 0 && g.top === 0 && g.bar === g.h, g);
+    await ctx.close();
+  }
   {
     const { ctx, page } = await open(browser, 1280, 900, { hash: 'review' });
     await page.waitForSelector('[data-review-work]');
@@ -217,6 +233,14 @@ function mergeDry(text, name, extra = []) {
   }
 
   /* ───── 4. 약사법 범위 · 키보드 · 다음 항목 · 목록 보기 ───── */
+  // 본문 안의 숨은 글(sr-only)이 문서를 늘려 휴대폰 하단 메뉴 밑에 빈칸이 생기던 문제(2027-01-02)
+  for (const [w, h] of [[390, 844], [500, 900]]) {
+    const { ctx, page } = await open(browser, w, h, { hash: 'review' });
+    await page.waitForSelector('[data-review-work]'); await page.waitForTimeout(250);
+    const g = await page.evaluate(() => { const d = document.documentElement; return { over: d.scrollHeight - d.clientHeight, top: Math.round(d.scrollTop + document.body.scrollTop), bar: Math.round(document.querySelector('[data-variant="bottom"]').getBoundingClientRect().bottom), h: innerHeight }; });
+    ck(`휴대폰(${w}×${h}) #review: 하단 메뉴가 화면 바닥에 붙고 그 밑에 빈칸이 없음(문서 높이 = 창 높이)`, g.over <= 0 && g.top === 0 && g.bar === g.h, g);
+    await ctx.close();
+  }
   {
     const { ctx, page } = await open(browser, 1280, 900, { hash: 'review' });
     await page.waitForSelector('[data-review-work]');
@@ -272,6 +296,14 @@ function mergeDry(text, name, extra = []) {
   }
 
   /* ───── 6. 이 기기에 보관 · 지우기 · 저장소를 못 쓸 때 ───── */
+  // 본문 안의 숨은 글(sr-only)이 문서를 늘려 휴대폰 하단 메뉴 밑에 빈칸이 생기던 문제(2027-01-02)
+  for (const [w, h] of [[390, 844], [500, 900]]) {
+    const { ctx, page } = await open(browser, w, h, { hash: 'review' });
+    await page.waitForSelector('[data-review-work]'); await page.waitForTimeout(250);
+    const g = await page.evaluate(() => { const d = document.documentElement; return { over: d.scrollHeight - d.clientHeight, top: Math.round(d.scrollTop + document.body.scrollTop), bar: Math.round(document.querySelector('[data-variant="bottom"]').getBoundingClientRect().bottom), h: innerHeight }; });
+    ck(`휴대폰(${w}×${h}) #review: 하단 메뉴가 화면 바닥에 붙고 그 밑에 빈칸이 없음(문서 높이 = 창 높이)`, g.over <= 0 && g.top === 0 && g.bar === g.h, g);
+    await ctx.close();
+  }
   {
     const { ctx, page } = await open(browser, 1280, 900, { hash: 'review' });
     await page.waitForSelector('[data-review-work]');
@@ -318,6 +350,14 @@ function mergeDry(text, name, extra = []) {
   }
 
   /* ───── 7. 불러오기 ───── */
+  // 본문 안의 숨은 글(sr-only)이 문서를 늘려 휴대폰 하단 메뉴 밑에 빈칸이 생기던 문제(2027-01-02)
+  for (const [w, h] of [[390, 844], [500, 900]]) {
+    const { ctx, page } = await open(browser, w, h, { hash: 'review' });
+    await page.waitForSelector('[data-review-work]'); await page.waitForTimeout(250);
+    const g = await page.evaluate(() => { const d = document.documentElement; return { over: d.scrollHeight - d.clientHeight, top: Math.round(d.scrollTop + document.body.scrollTop), bar: Math.round(document.querySelector('[data-variant="bottom"]').getBoundingClientRect().bottom), h: innerHeight }; });
+    ck(`휴대폰(${w}×${h}) #review: 하단 메뉴가 화면 바닥에 붙고 그 밑에 빈칸이 없음(문서 높이 = 창 높이)`, g.over <= 0 && g.top === 0 && g.bar === g.h, g);
+    await ctx.close();
+  }
   {
     const { ctx, page } = await open(browser, 1280, 900, { hash: 'review' });
     await page.waitForSelector('[data-review-work]');

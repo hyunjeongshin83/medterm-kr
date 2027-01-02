@@ -1,0 +1,57 @@
+# 첫 화면 점수와 사진: 지금 공개된 화면(gh-pages)과 이 가지의 공개판을 나란히 재고 찍는다. 아무것도 올리거나 바꾸지 않는다.
+name: home-check
+on:
+  pull_request:
+    paths: ['web-react/src/**', 'web-react/showcase/**', 'web-react/tokens.json', '.github/workflows/home-check.yml', 'web-react/tools/home_shots.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  home:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: gh-pages, path: _old }
+      - uses: actions/checkout@v4
+        with: { repository: hyunjeongshin83/qa-tool, ref: a53b14fd41b0ed5d7323e39ca0925a2c98aadc1e, path: _qa }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web-react/package-lock.json }
+      - name: 공개판 만들기
+        run: |
+          python3 build/make_lite.py --out "$PWD/_lite"
+          cd web-react && npm ci && MEDTERM_JS=../_lite/js MEDTERM_DIST="$PWD/../_lite/dist" MEDTERM_EDITION=lite node build.mjs
+          cd .. && cp -r _old _new && rm -rf _new/.git
+          cp _lite/dist/MedTerm-KR_showcase.html _new/index.html
+          cp _lite/dist/pwa/index.html _new/app/index.html && cp _lite/dist/pwa/sw.js _new/app/sw.js
+      - name: 도구 준비
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+          (cd web-react && npm install --no-save playwright@1.61.0 && npx playwright install --with-deps chromium)
+          (cd _qa && npm i --no-save --no-audit --no-fund puppeteer@24 axe-core@4)
+          printf '\nT90,약무 사전 첫 주소,https://hyunjeongshin83.github.io/medterm-kr/,hyunjeongshin83/medterm-kr,390|1366,ask,\nT91,약무 사전 앱,https://hyunjeongshin83.github.io/medterm-kr/app/,hyunjeongshin83/medterm-kr,390|1366,ask,\n' >> _qa/claude-qa/db/targets.csv
+          (cd _old && python3 -m http.server 8801 >/dev/null 2>&1 &)
+          (cd _new && python3 -m http.server 8802 >/dev/null 2>&1 &)
+          sleep 2
+      - name: 공개판 시험
+        working-directory: web-react
+        run: MEDTERM_DIST="$PWD/../_lite/dist" node tests/lite.cjs
+      - name: 사진 찍기
+        working-directory: web-react
+        run: node tools/home_shots.cjs http://localhost:8801/ http://localhost:8802/ ../_shots
+      - name: 점수
+        working-directory: _qa
+        run: |
+          for v in old:8801 new:8802; do n=${v%%:*}; p=${v##*:}
+            M="https://hyunjeongshin83.github.io/medterm-kr/=http://localhost:$p/"
+            for s in run_qa deep_scan score_v3; do node claude-qa/$s.mjs --only T90,T91 --out "$PWD/../_score/$n" --map "$M" || echo "$s 멈춤"; done
+            echo "===== $n"; cat ../_score/$n/score*.md 2>/dev/null || ls -R ../_score/$n
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-check
+          path: |
+            _shots
+            _score
