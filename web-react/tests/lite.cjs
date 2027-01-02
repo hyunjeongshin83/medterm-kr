@@ -29,7 +29,9 @@ ck('원본에서 뺄 목록을 읽음(SNOMED CT ID 60개 이상, 글자 찾기�
 const uesc = (x) => Array.from(x).map((c) => (c.charCodeAt(0) > 127 ? '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0') : c)).join('').toLowerCase();
 const has = (t, x) => t.includes(x) || t.toLowerCase().includes(uesc(x));
 for (const f of FILES) {
-  const t = fs.readFileSync(path.join(DIST, f), 'utf8');
+  let t = fs.readFileSync(path.join(DIST, f), 'utf8');
+  // 웹앱은 자료와 코드를 나누어 담으므로 assets 폴더의 글 파일까지 한데 모아 본다.
+  if (f === 'pwa/index.html') t = [t, ...fs.readdirSync(path.join(DIST, 'pwa', 'assets')).filter((x) => /\.(js|json)$/.test(x)).map((x) => fs.readFileSync(path.join(DIST, 'pwa', 'assets', x), 'utf8'))].join('\n');
   const s = snomed.filter((id) => new RegExp('(?<![0-9A-Za-z])' + id + '(?![0-9A-Za-z])').test(t));
   ck(`${f}: SNOMED CT ID 없음`, s.length === 0, s);
   const n = multi.filter((x) => t.includes(x));
@@ -37,6 +39,11 @@ for (const f of FILES) {
   ck(`${f}: 전체판 문구('SNOMED CT의 재배포 조건은 확인 전입니다')가 없음`, !has(t, 'SNOMED CT의 재배포 조건은 확인 전입니다'));
   ck(`${f}: 공개판 문구('이 공개판에서 뺀 자료')가 있음`, has(t, '이 공개판에서 뺀 자료'));
   if (!/artifact|showcase_artifact/.test(f)) ck(`${f}: 검색 로봇 색인 금지(noindex) 표시`, /<meta name="robots" content="noindex, nofollow">/.test(t));
+}
+
+{
+  const t = fs.readFileSync(path.join(DIST, 'site_index.html'), 'utf8');
+  ck('site_index.html(공개 주소의 첫 문서): 색인 금지 · 초안 표시 · 앱은 옆의 app/ 폴더를 염 · 앱을 안에 담지 않음(100KB 이하)', /<meta name="robots" content="noindex, nofollow">/.test(t) && t.includes('초안') && t.includes('data-url="app/"') && t.length < 1e5, t.length);
 }
 
 /* ───── 2~3) 자료·화면 점검 ───── */

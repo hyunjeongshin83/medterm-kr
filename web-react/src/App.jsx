@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HAS_REVIEW, idFromHash, isNarrow, isPhone, layers, writeHash } from './lib/mt.js';
 import { useMedia } from './lib/useMedia.js';
+import { NEW, PROD } from './lib/useBig.js';
 import { scrollToCard } from './lib/scroll.js';
 import { Topbar } from './components/Topbar.jsx';
 import { TreePane } from './components/Tree.jsx';
@@ -15,6 +16,7 @@ import { NewTab } from './components/NewTab.jsx';
 import { LawTab } from './components/LawTab.jsx';
 import { Inspector } from './components/Inspector.jsx';
 import { SourceFooter } from './components/SourceFooter.jsx';
+import { BigGate } from './components/BigGate.jsx';
 import { cx, inertProps } from './components/ui.jsx';
 
 /** 주소가 #review 이면 ‘데이터·한계’ 탭의 약사 검수 참여 카드로 바로 간다(약사에게 보내는 링크). */
@@ -185,8 +187,8 @@ export default function App() {
           {!phone && <Tabs tab={tab} onChange={changeTab} />}
           <div className="mx-auto w-full max-w-[60rem] lt-tree:pt-4">
             <Panel id="search" active={tab === 'search'}><SearchTab selectedId={selectedId} onSelect={selectVtm} onJump={jump} onGo={go} onReview={HAS_REVIEW ? openReview : null} /></Panel>
-            {layers && layers.hasProducts && <Panel id="product" active={tab === 'product'}>{seen.product && <ProductTab onSelect={selectVtm} seed={seed} />}</Panel>}
-            {layers && layers.hasNew && <Panel id="new" active={tab === 'new'}>{seen.new && <NewTab onSelect={selectVtm} seed={seed} />}</Panel>}
+            {layers && layers.hasProducts && <Panel id="product" active={tab === 'product'}>{seen.product && <BigGate keys={PROD} name="국내 제품"><ProductTab onSelect={selectVtm} seed={seed} /></BigGate>}</Panel>}
+            {layers && layers.hasNew && <Panel id="new" active={tab === 'new'}>{seen.new && <BigGate keys={NEW} name="최신 승인·임상"><NewTab onSelect={selectVtm} seed={seed} /></BigGate>}</Panel>}
             {layers && layers.hasLaw && <Panel id="law" active={tab === 'law'}>{seen.law && <LawTab onJump={jump} />}</Panel>}
             <Panel id="graph" active={tab === 'graph'}>{tab === 'graph' && <GraphTab id={selectedId} onAction={onGraphAction} focusRequest={graphFocus} />}</Panel>
             <Panel id="verify" active={tab === 'verify'}><VerifyTab /></Panel>

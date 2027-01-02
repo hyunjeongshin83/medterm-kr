@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { META, layers, mt } from '../lib/mt.js';
+import { BOTH, useBig } from '../lib/useBig.js';
 import { SEARCH_EXAMPLES } from '../lib/samples.js';
 import { buildAz } from '../lib/tree.js';
 import { ATC1_KO, ATC_GROUPS, groupsOf } from '../lib/atc1.js';
@@ -72,10 +73,11 @@ const byKoFirst = (a, b) => (a.label_ko ? 0 : 1) - (b.label_ko ? 0 : 1) || mt._c
 
 /** 같은 검색어를 다른 자료(국내 제품·최신 승인)에서도 찾아 건수를 알려 주고, 눌러서 그 탭으로 넘어간다. */
 function CrossHits({ q, onJump }) {
+  const st = useBig(BOTH, !!layers && q.trim().length >= 2); // 두 글자부터 다른 자료도 찾아보므로 그때 받기 시작한다
   const n = useMemo(() => {
-    const t = q.trim(); if (!layers || t.length < 2) return null;
+    const t = q.trim(); if (!layers || t.length < 2 || st !== 'ready') return null;
     return { prod: layers.hasProducts ? layers.searchProducts({ q: t, limit: 1 }).total : 0, novel: layers.hasNew ? layers.searchNovel(t, 50).length : 0 };
-  }, [q]);
+  }, [q, st]);
   if (!n || (!n.prod && !n.novel)) return null;
   return (
     <div id="cross-hits" className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-small text-mut">

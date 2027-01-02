@@ -3,12 +3,15 @@
 //   dist/artifact.html           공유 페이지용 조각(doctype/html/head/body 없음, 글꼴은 안에 담음, 외부 요청 없음, 프록시 입력 숨김)
 //   dist/MedTerm-KR_app.html     설치형 앱용(문서 전체, 외부 요청 없음, 프록시 입력 숨김) → android-app 의 assets/index.html
 //   dist/MedTerm-KR_showcase.html  웹앱 + 모바일 앱 나란히 보기 한 페이지(메디노트 형식, 독립 실행) · dist/showcase_artifact.html 은 공유 페이지용 조각
-//   dist/pwa/                    설치형 웹앱(PWA) 폴더: index.html + manifest + sw.js + icons/ → HTTPS 정적 호스팅에 폴더째 올린다
+//   dist/pwa/                    설치형 웹앱(PWA) 폴더: index.html + assets/ + manifest + sw.js + icons/ → HTTPS 정적 호스팅에 폴더째 올린다
+//   dist/site_index.html         공개 주소의 첫 문서: 옆의 app/ 폴더(= dist/pwa)를 여는 틀
 // 사용: node build.mjs            (MEDTERM_JS=<core.js·medterm-data.js·bench.js가 있는 폴더>, 기본은 ../web/js)
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { runInNewContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 
@@ -185,7 +188,7 @@ const showcaseFontCss = FONTS.filter(([family, weight]) => family === 'Gaegu' ||
 const showcaseBody = read(ROOT, 'showcase', 'showcase.html')
   .replace('{{FONT_CSS}}', () => showcaseFontCss)
   .replace(/\{\{VERSION\}\}/g, VERSION)
-  .replace('{{APP_SHA}}', showcaseSha)
+  .replace('{{APP_ATTR}}', ` data-sha256="${showcaseSha}"`)
   .replace('{{APP_SRC}}', () => showcaseEsc);
 if (/\{\{[A-Z_]+\}\}/.test(showcaseBody.replace(showcaseEsc, ''))) throw new Error('showcase: 틀의 자리표시자가 남아 있습니다');
 const showcaseStandalone = `<!doctype html>
@@ -214,8 +217,13 @@ writeFileSync(path.join(DIST, 'showcase_artifact.html'), showcaseArtifact);
 
 /* 5) 설치형 웹앱(PWA) → dist/pwa/
       이 폴더 전체를 HTTPS 정적 호스팅(GitHub Pages·Netlify 등)에 올리면 휴대폰·PC 에 앱처럼 설치된다. 주소는 모두 상대 경로라 하위 폴더에 올려도 된다.
-      내용: 독립 실행 화면(서버 프록시 입력 포함) + 설치 정보(manifest) + 오프라인 보관(service worker) + 아이콘.
-      화면 코드는 독립 실행 빌드와 같고 아래 태그만 더해진다(tests/pwa.cjs 가 이를 확인한다). */
+      내용: 화면(서버 프록시 입력 포함) + 설치 정보(manifest) + 오프라인 보관(service worker) + 아이콘.
+      화면 코드와 자료는 독립 실행 빌드와 같은 것을 나누어 담는다(tests/pwa.cjs 가 이를 확인한다). 한 파일(12 MB)로 보내면 느린 휴대폰에서 처음 여는 데 오래 걸려서다:
+        index.html              모양(CSS) + 먼저 보이는 첫 화면(pwa/shell.html) + 작은 자료(약사법·검수)
+        assets/app.<해시>.js     검색에 필요한 자료(핵심·확장)와 화면 코드
+        assets/new·product.<해시>.json   최신·임상, 국내 제품: 그 화면을 열거나 검색할 때 받는다(src/lib/mt.js loadBig)
+        assets/*.woff2          글꼴: 글이 먼저 보이고 글꼴은 뒤에 바뀐다
+      오프라인: 서비스 워커가 화면이 뜬 뒤 위 파일을 모두 보관하므로 한 번 연 뒤에는 인터넷 없이도 모든 메뉴가 열린다. */
 const PWA = path.join(DIST, 'pwa');
 const ICON_SRC = path.join(ROOT, 'pwa', 'icons');
 const iconFiles = readdirSync(ICON_SRC).sort();
@@ -252,22 +260,87 @@ const pwaHead = [
   '<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">',
   '<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">',
 ].join('\n');
-const pwaScript = `<script>
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
-</script>
+// 내용이 바뀌면 이름이 바뀌는 파일들. 지난 빌드의 것이 남지 않게 폴더를 비우고 다시 쓴다.
+const ASSET_DIR = path.join(PWA, 'assets');
+rmSync(ASSET_DIR, { recursive: true, force: true });
+mkdirSync(ASSET_DIR, { recursive: true });
+const assets = [];
+const asset = (name, ext, body) => {
+  const f = `assets/${name}.${createHash('sha256').update(body).digest('hex').slice(0, 10)}.${ext}`;
+  writeFileSync(path.join(PWA, f), body); assets.push(f); return f;
+};
+// 자료 파일(window.X=…; 한두 개)을 읽어 { 이름: 값 } 으로 돌려준다.
+const valuesOf = (f) => { const window = {}; runInNewContext(read(JS_DIR, f), { window }); return window; };
+// 큰 자료 둘은 따로 받는다. 나머지(약사법·검수)는 작아서 문서 안에 그대로 둔다.
+const REMOTE_KEY = { 'medterm-new-data.js': 'new', 'medterm-products-data.js': 'product' };
+const remote = {}; const remoteFiles = [];
+for (const f of NEW_JS.filter((x) => REMOTE_KEY[x])) {
+  const parsed = Object.values(valuesOf(f))[0]; const json = JSON.stringify(parsed); const k = REMOTE_KEY[f]; const url = asset(k, 'json', json);
+  remote[k] = { url, kb: Math.round(gzipSync(json).length / 1024), ...(k === 'new' ? { mp: !!(parsed.mp && Object.keys(parsed.mp).length) } : {}) };
+  remoteFiles.push(url);
+}
+// 큰 객체 글은 JSON.parse 로 읽는 편이 브라우저가 코드로 해석하는 것보다 빠르다.
+const dataVals = Object.assign({}, ...['medterm-data.js', ...EXT_JS].map(valuesOf));
+const dataJs = Object.entries(dataVals).map(([v, x]) => `window.${v}=JSON.parse(${JSON.stringify(JSON.stringify(x))});`);
+const smallLazy = NEW_JS.filter((x) => !REMOTE_KEY[x]);
+const smallLoader = smallLazy.length ? lazyLoader.replace(/^<script>|<\/script>$/g, '').replace(/d\('MEDTERM_(NEW|PRODUCTS)','[^']*'\);/g, '') : '';
+const appJs = [
+  `window.MEDTERM_REMOTE=${JSON.stringify(remote)};`,
+  ...dataJs, smallLoader,
+  ...['bench.js', 'core.js', ...LAYERS_JS].map((f) => read(JS_DIR, f)),
+  await bundle(true, 'web'),
+  "if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });",
+].filter(Boolean).join('\n;\n');
+const appFile = asset('app', 'js', appJs);
+const fontFiles = FONTS.map(([family, weight, file]) => [family, weight, asset(file.replace(/\.(subset|accent)?\.?woff2$/, ''), 'woff2', readFileSync(path.join(ROOT, 'fonts', file)))]);
+const fontUrlCss = (base, list) => list.map(([family, weight, f]) => `@font-face{font-family:'${family}';font-weight:${weight};font-style:normal;font-display:swap;src:url(${base}${f}) format("woff2")}`).join('\n');
+// 화면 코드가 도착하기 전에 먼저 보이는 첫 화면. 코드가 뜨면 같은 자리에 진짜 화면이 들어선다.
+const core = dataVals.MEDTERM_DATA; const ext = dataVals.MEDTERM_EXT;
+const nExtra = ext ? ext.entities.filter((e) => !e.core).length : 0;
+const shell = read(ROOT, 'pwa', 'shell.html').replace(/<!--[\s\S]*?-->\n?/g, '')
+  .replace('{{VERSION}}', VERSION + (EDITION === 'lite' ? ' · 공개 미리보기(초안)' : ''))
+  .replace('{{COUNTS}}', `핵심 성분 ${core.meta.counts.VTM}개${nExtra ? `와 확장 수록 ${nExtra.toLocaleString('ko-KR')}개 성분(자동 수집 초안)을` : '를'} 담았습니다. <span class="whitespace-nowrap">자료 기준 ${core.meta.built_at}</span>`).trim();
+if (/\{\{/.test(shell)) throw new Error('shell.html: 자리표시자가 남아 있습니다');
+// 이 문서가 실행할 수 있는 코드는 같은 주소의 파일뿐이다(문서 안의 스크립트·남의 주소의 스크립트는 막힌다). 서버 프록시(질의)와 검수 제출은 https 와 내 컴퓨터 주소만.
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'none'";
+const pwaIndex = `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${CSP}">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${ROBOTS}
+<title>MedTerm-KR · 약무용어 사전 · 답변 검증</title>
+${pwaHead}
+${NOTICE}
+<style>html{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+${[fontUrlCss('', fontFiles), tokensCss, xyflowCss, read(DIST, 'tw.css')].join('\n')}</style>
+<script defer src="${appFile}"></script>
+</head>
+<body>
+<div id="root">${shell}</div>
+${smallLazy.map(lazyTag).join('\n')}
+</body>
+</html>
 `;
-// 태그는 첫 </title> 바로 뒤(head)와 마지막 </body> 바로 앞에만 넣는다(번들 안의 같은 글자는 건드리지 않는다).
-const headAt = standalone.indexOf('</title>') + '</title>'.length;
-const bodyAt = standalone.lastIndexOf('</body>');
-const pwaIndex = standalone.slice(0, headAt) + '\n' + pwaHead + standalone.slice(headAt, bodyAt) + pwaScript + standalone.slice(bodyAt);
 writeFileSync(path.join(PWA, 'index.html'), pwaIndex);
 writeFileSync(path.join(PWA, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2) + '\n');
-// 서비스 워커의 보관함 이름에 들어갈 버전: 화면·설치 정보·아이콘 내용이 바뀌면 달라진다.
-const hash = createHash('sha256').update(pwaIndex).update(JSON.stringify(manifest));
+// 서비스 워커의 보관함 이름에 들어갈 버전: 화면·설치 정보·아이콘·자료 내용이 바뀌면 달라진다.
+const hash = createHash('sha256').update(pwaIndex).update(JSON.stringify(manifest)).update(assets.join());
 for (const f of iconFiles) hash.update(readFileSync(path.join(ICON_SRC, f)));
 const swVersion = hash.digest('hex').slice(0, 10);
-writeFileSync(path.join(PWA, 'sw.js'), read(ROOT, 'pwa', 'sw.template.js').replace("'__VERSION__'", () => `'${swVersion}'`));
+const swAssets = [appFile, ...assets.filter((f) => f !== appFile)].map((f) => `'${f}'`).join(', ');
+writeFileSync(path.join(PWA, 'sw.js'), read(ROOT, 'pwa', 'sw.template.js').replace("'__VERSION__'", () => `'${swVersion}'`).replace("'__ASSETS__'", () => swAssets));
+
+/* 6) 공개 주소의 첫 문서(dist/site_index.html): 나란히 보기와 같은 틀이 앱을 안에 담지 않고 옆의 app/ 폴더(= dist/pwa)를 연다. 글꼴도 그 폴더의 것을 쓴다. */
+const siteBody = read(ROOT, 'showcase', 'showcase.html')
+  .replace('{{FONT_CSS}}', () => fontUrlCss('app/', fontFiles.filter(([family, weight]) => family === 'Gaegu' || weight !== 600)))
+  .replace(/\{\{VERSION\}\}/g, VERSION).replace('{{APP_ATTR}}', ' data-url="app/"').replace('{{APP_SRC}}', '');
+if (/\{\{[A-Z_]+\}\}/.test(siteBody)) throw new Error('site_index: 틀의 자리표시자가 남아 있습니다');
+writeFileSync(path.join(DIST, 'site_index.html'), showcaseStandalone.replace(showcaseBody, () => siteBody).replace('<title>', '<meta name="referrer" content="strict-origin-when-cross-origin">\n<title>'));
 writeFileSync(path.join(PWA, '.nojekyll'), '');
 
+const assetsKb = assets.map((f) => `${f} ${(readFileSync(path.join(PWA, f)).length / 1024).toFixed(0)} KB`).join(' · ');
+console.log('pwa/assets:', assetsKb);
 const kb = (f) => (readFileSync(path.join(DIST, f)).length / 1024).toFixed(0) + ' KB';
 console.log('MedTerm-KR_react.html', kb('MedTerm-KR_react.html'), '· artifact.html', kb('artifact.html'), '· MedTerm-KR_app.html', kb('MedTerm-KR_app.html'), '· pwa/index.html', kb('pwa/index.html'), '· showcase.html', kb('MedTerm-KR_showcase.html'), '· 서비스 워커 버전', swVersion, '· css', (css.length / 1024).toFixed(0) + ' KB');

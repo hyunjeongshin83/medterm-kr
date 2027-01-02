@@ -17,13 +17,17 @@ export const XMETA = mt.extMeta; // EXT 의 meta(건수·등급 설명·출처).
  */
 const LayersLib = window.MedTermLayers;
 const hasData = (k) => { const d = Object.getOwnPropertyDescriptor(window, k); return !!d && (!!d.get || (d.value !== undefined && d.value !== null)); };
-const HAS_NEW = hasData('MEDTERM_NEW'), HAS_PROD = hasData('MEDTERM_PRODUCTS'), HAS_LAW = hasData('MEDTERM_LAW');
+// 웹 주소로 여는 판(dist/pwa)은 큰 자료 둘을 화면과 함께 내려받지 않고, 쓰는 순간에 따로 받는다. 어디서 받을지는 빌드가 적어 둔다({ new: { url, kb, mp }, product: { url, kb } }).
+// 한 파일짜리 판(독립 실행·안드로이드 앱·공유 페이지)에는 이 값이 없고, 자료가 이미 문서 안에 있으므로 늘 'ready' 다.
+const REMOTE = window.MEDTERM_REMOTE || {};
+const HAS_NEW = !!REMOTE.new || hasData('MEDTERM_NEW'), HAS_PROD = !!REMOTE.product || hasData('MEDTERM_PRODUCTS'), HAS_LAW = hasData('MEDTERM_LAW');
 /** 약사 검수 자료가 담긴 판인가(자료를 읽지 않고 안다). 첫 화면의 참여 안내를 그릴지 정한다. */
 export const HAS_REVIEW = hasData('MEDTERM_REVIEW');
 /** 최신·임상 층에 MedlinePlus 링크가 있는가 — 자료를 읽지 않고(첫 화면에서도) 알 수 있도록 빌드가 덩어리 속성(data-has-mp)으로 적어 둔다. */
-export const HAS_MPLUS = (() => { try { const e = document.getElementById('medterm-new-json'); return !!(e && e.hasAttribute('data-has-mp')); } catch (x) { return false; } })();
+export const HAS_MPLUS = (() => { if (REMOTE.new) return !!REMOTE.new.mp; try { const e = document.getElementById('medterm-new-json'); return !!(e && e.hasAttribute('data-has-mp')); } catch (x) { return false; } })();
 let realLayers = null;
-const real = () => { if (!realLayers) realLayers = new LayersLib.Layers(mt, window.MEDTERM_NEW || null, window.MEDTERM_PRODUCTS || null, window.MEDTERM_LAW || null); return realLayers; };
+const got = {}; // 따로 내려받은 큰 자료(new · product)
+const real = () => { if (!realLayers) realLayers = new LayersLib.Layers(mt, got.new || window.MEDTERM_NEW || null, got.product || window.MEDTERM_PRODUCTS || null, window.MEDTERM_LAW || null); return realLayers; };
 export const layers = LayersLib && (HAS_NEW || HAS_PROD || HAS_LAW)
   ? new Proxy({}, {
     get(_, k) {
@@ -35,7 +39,29 @@ export const layers = LayersLib && (HAS_NEW || HAS_PROD || HAS_LAW)
     },
   })
   : null;
-if (layers) {
+
+/* ── 큰 자료(최신·임상 = new, 국내 제품 = product)를 쓰는 순간에 받기 ── */
+const big = {}; // 키 → 'loading' | 'ready' | 'error' (없으면 아직 부르지 않음)
+const subs = new Set();
+const tell = () => subs.forEach((f) => f());
+export const onBig = (f) => { subs.add(f); return () => subs.delete(f); };
+/** 이 자료들의 상태: 모두 쓸 수 있으면 'ready', 하나라도 못 받았으면 'error', 그 밖에는 'loading'. */
+export const bigStatus = (keys) => { const s = keys.map((k) => (REMOTE[k] ? big[k] || 'loading' : 'ready')); return s.includes('error') ? 'error' : s.includes('loading') ? 'loading' : 'ready'; };
+/** 받을 크기(KB, 압축한 크기). 이미 있으면 0. */
+export const bigKb = (keys) => keys.reduce((n, k) => n + (REMOTE[k] && big[k] !== 'ready' ? REMOTE[k].kb : 0), 0);
+export function loadBig(keys) {
+  for (const k of keys) {
+    if (!REMOTE[k] || big[k] === 'loading' || big[k] === 'ready') continue;
+    big[k] = 'loading'; tell();
+    fetch(REMOTE[k].url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then((d) => {
+      got[k] = d;
+      if (realLayers) { if (k === 'new') realLayers._initNew(d); else realLayers._initProducts(d); }
+      big[k] = 'ready';
+    }).catch(() => { big[k] = 'error'; }).then(tell);
+  }
+}
+
+if (layers && !REMOTE.new && !REMOTE.product) {
   const warm = () => { try { if (HAS_PROD) layers.searchProducts({ q: '', limit: 1 }); else if (HAS_NEW) layers.novelYears(); else layers.searchLaw({}); } catch (e) { /* 미리 읽기가 실패해도 쓸 때 다시 시도되므로 무시 */ } };
   // 첫 그림이 그려진 뒤(0.4초 쉬고) 한가할 때 실행한다.
   const later = (f) => setTimeout(() => (typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(f, { timeout: 3000 }) : f()), 400);

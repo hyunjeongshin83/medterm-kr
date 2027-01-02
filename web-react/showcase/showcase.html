@@ -139,12 +139,13 @@ body{font-family:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic 
 </div>
 
 <!-- 앱 문서 전체(읽지 않는 텍스트 덩어리). 스크립트 끝 표시와 주석 시작 표시는 <@@ 로 가려 두었다가 아래 스크립트가 되돌린다. data-sha256 은 되돌린 글의 해시(시험용). -->
-<script type="text/plain" id="app-src" data-sha256="{{APP_SHA}}">{{APP_SRC}}</script>
+<script type="text/plain" id="app-src"{{APP_ATTR}}>{{APP_SRC}}</script>
 <script>
 (function () {
   'use strict';
   var root = document.getElementById('sc');
   var srcEl = document.getElementById('app-src');
+  var url = srcEl.getAttribute('data-url');    // 웹 주소로 올리는 판은 앱을 옆 폴더(app/)에서 연다. 없으면 아래 덩어리를 쓴다
   var html = (srcEl.textContent || '').replace(/<@@/g, '<');
   srcEl.textContent = '';                       // 원본 덩어리는 비워 메모리를 아낀다
   var fw = document.getElementById('fweb'), fm = document.getElementById('fmob');
@@ -164,7 +165,7 @@ body{font-family:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic 
   }
 
   // 두 칸을 한꺼번에 해석하면 첫 화면이 늦으므로 눈에 보이는 칸부터, 나머지는 그 칸이 뜬 뒤에 붙인다.
-  function attach(f) { if (f.getAttribute('data-on')) return; f.setAttribute('data-on', '1'); f.srcdoc = html; }
+  function attach(f) { if (f.getAttribute('data-on')) return; f.setAttribute('data-on', '1'); if (url) f.src = url; else f.srcdoc = html; }
   function done(f) {
     if (f === fw) { stW.hidden = true; fw.setAttribute('data-ready', '1'); } else stA.hidden = true;
     sync(f);

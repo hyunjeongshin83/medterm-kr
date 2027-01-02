@@ -23,8 +23,8 @@ jobs:
           python3 build/make_lite.py --out "$PWD/_lite"
           cd web-react && npm ci && MEDTERM_JS=../_lite/js MEDTERM_DIST="$PWD/../_lite/dist" MEDTERM_EDITION=lite node build.mjs
           cd .. && cp -r _old _new && rm -rf _new/.git
-          cp _lite/dist/MedTerm-KR_showcase.html _new/index.html
-          cp _lite/dist/pwa/index.html _new/app/index.html && cp _lite/dist/pwa/sw.js _new/app/sw.js
+          cp _lite/dist/site_index.html _new/index.html
+          rm -rf _new/app && cp -r _lite/dist/pwa _new/app
       - name: 도구 준비
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk

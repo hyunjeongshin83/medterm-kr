@@ -1,0 +1,32 @@
+<!-- 웹 주소로 처음 열 때 화면 코드보다 먼저 보이는 첫 화면(build.mjs 가 dist/pwa/index.html 의 #root 안에 넣는다).
+     글과 자리는 Topbar.jsx · SearchTab.jsx 와 같아야 한다(tests/pwa.cjs 가 견준다). 코드가 뜨면 통째로 바뀌므로 누르는 것은 두지 않는다. -->
+<div class="flex h-full flex-col overflow-hidden" data-shell="">
+  <header class="flex-none">
+    <div class="flex items-center gap-3 border-b border-line bg-surface py-2.5 pl-[var(--gl)] pr-[var(--gr)]">
+      <svg aria-hidden="true" width="34" height="34" viewBox="0 0 108 108" class="flex-none"><rect width="108" height="108" rx="28" fill="#0A7168"/><g transform="translate(54 54) scale(1.3) translate(-54 -54) rotate(-45 54 54)"><path fill="#FFFFFF" d="M41,41H67A13,13 0 0 1 67,67H41A13,13 0 0 1 41,41Z"/><path fill="#AEEAE2" d="M54,41H67A13,13 0 0 1 67,67H54Z"/></g></svg>
+      <div class="min-h-11 min-w-0 flex-1">
+        <h1 class="font-hand text-title-brand text-ink">MedTerm-KR <small class="font-sans text-caption font-normal text-mut">v{{VERSION}}</small></h1>
+        <p class="mt-0.5 text-caption text-mut lt-tree:hidden">약사와 약학대학생을 위한 약무용어 사전</p>
+      </div>
+      <span class="hidden min-h-11 w-[5.25rem] flex-none lt-tree:block"></span>
+    </div>
+    <div role="note" class="border-b border-notice-line bg-notice-bg py-1.5 pl-[var(--gl)] pr-[var(--gr)] text-caption text-notice-ink">약무용어 정보 제공용입니다. 진단·처방·개인별 복용량 판단을 하지 않으며, 한글명·상품명은 약사 검수 전 초안입니다. 복약 결정은 의사·약사와 상담하세요.</div>
+  </header>
+  <div class="grid min-h-0 flex-1 grid-cols-shell lt-insp:grid-cols-shell-md lt-tree:grid-cols-shell-1">
+    <div class="border-r border-line bg-surface-2 lt-tree:hidden"></div>
+    <main class="center-pad min-h-0 overflow-hidden">
+      <div class="mb-3.5 h-[3.8125rem] lt-tree:hidden"></div>
+      <div class="mx-auto w-full max-w-[60rem] lt-tree:pt-4">
+        <section aria-labelledby="shell-title" class="relative mb-4 overflow-hidden rounded-xl border border-hero-line bg-hero p-5 text-hero-ink shadow-card lt-tree:p-4">
+          <div class="relative pr-28 lt-tree:pr-0">
+            <p class="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption-medium"><span class="rounded-pill bg-notice-bg px-2.5 py-0.5 text-notice-ink">약사 검수 전 초안</span><span class="text-hero-acc">약사 · 약학대학생용</span></p>
+            <h2 id="shell-title" class="text-heading-l">약 이름·분류·코드를 한 번에 찾는 약무용어 사전</h2>
+            <p class="mt-1 text-small text-hero-mut">{{COUNTS}}</p>
+          </div>
+          <p role="status" class="mt-4 flex min-h-12 items-center rounded-lg border border-hero-line bg-hero-chip px-3.5 text-body text-hero-ink">사전을 불러오는 중입니다. 곧 검색할 수 있습니다.</p>
+        </section>
+      </div>
+    </main>
+    <div class="border-l border-line bg-surface lt-insp:hidden"></div>
+  </div>
+</div>

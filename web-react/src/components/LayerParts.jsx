@@ -1,4 +1,5 @@
-import { layers, mt, nameOf } from '../lib/mt.js';
+import { layers, loadBig, mt, nameOf } from '../lib/mt.js';
+import { BOTH, useBig } from '../lib/useBig.js';
 import { Badge, Btn, Chip } from './ui.jsx';
 import { nf } from './ExtParts.jsx';
 
@@ -196,8 +197,19 @@ export function ProductBlock({ id, onJump, level = 4 }) {
 }
 
 /** 성분 상세(핵심·확장 공통)에 끼우는 묶음: 최신 승인 → 임상 → 화합물 → 국내 제품 */
-export function LayerBlock({ id, onSelect, onJump, level = 4 }) {
+export function LayerBlock(props) {
+  const st = useBig(BOTH, !!layers);
   if (!layers) return null;
+  if (st === 'ready') return <LayerBlockBody {...props} />;
+  return (
+    <div data-layer-wait={st} role="status" className="mt-5 text-small text-mut">
+      {st === 'error'
+        ? <>임상·국내 제품 자료를 받지 못했습니다. <button type="button" className="min-h-11 text-pri underline" onClick={() => loadBig(BOTH)}>다시 시도</button></>
+        : '임상·국내 제품 자료를 불러오는 중입니다.'}
+    </div>
+  );
+}
+function LayerBlockBody({ id, onSelect, onJump, level = 4 }) {
   const info = layers.hasNew ? layers.forEntity(id) : null;
   const hasProd = layers.hasProducts && layers.productsOfEntity(id, 1);
   if (!info && !hasProd) return null;

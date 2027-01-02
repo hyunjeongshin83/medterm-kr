@@ -8,7 +8,8 @@
 | `MedTerm-KR_react.html` | 독립 실행. 더블클릭으로 열림(서버 불필요, 외부 요청 없음). 글꼴(Pretendard)은 파일 안에 담김. |
 | `artifact.html` | 공유 페이지(웹 게시)용 조각: doctype·html·head·body 없음, 글꼴은 안에 담김(외부 글꼴 서버 접속 없음), 서버 프록시 입력 숨김. |
 | `MedTerm-KR_app.html` | 설치형 안드로이드 앱(`../android-app`)용: 문서 전체, 외부 요청 없음(글꼴은 안에 담김), 서버 프록시 입력 숨김. 앱의 `assets/index.html` 로 복사해서 씁니다. |
-| `pwa/` | **설치형 웹앱(PWA)** 폴더: `index.html`(독립 실행 화면에 설치용 태그만 더한 것) · `manifest.webmanifest` · `sw.js`(오프라인용 서비스 워커) · `icons/` · `.nojekyll`. 폴더째 https 서버의 어느 경로에 올려도 됩니다(경로가 모두 상대 경로). 아래 "웹앱(PWA)" 참고. |
+| `pwa/` | **설치형 웹앱(PWA)** 폴더: `index.html`(모양과 먼저 보이는 첫 화면) · `assets/`(화면 코드·자료·글꼴, 이름에 내용 해시) · `manifest.webmanifest` · `sw.js`(오프라인용 서비스 워커) · `icons/` · `.nojekyll`. 폴더째 https 서버의 어느 경로에 올려도 됩니다(경로가 모두 상대 경로). 아래 "웹앱(PWA)" 참고. |
+| `site_index.html` | 공개 주소의 첫 문서: 옆에 둔 `app/` 폴더(= `dist/pwa/`)를 휴대폰·PC 틀 안에 여는 가벼운 쪽 |
 | `MedTerm-KR_showcase.html` | **웹 + 모바일 앱 나란히 보기**(v1.4.0): 독립 실행 한 파일(약 13 MB, 서버 불필요, 외부 요청 없음). 큰 화면은 왼쪽 웹 화면 + 오른쪽 휴대폰 틀 안의 앱 화면, 휴대폰은 앱 화면만 바로 열림. 아래 "웹앱 + 모바일 앱 나란히 보기" 참고. |
 | `showcase_artifact.html` | 위와 같은 화면의 공유 페이지(웹 게시)용 조각: doctype·html·head·body 없음, 16 MB 한도 안(빌드가 15.5 MB 를 넘으면 실패). |
 
@@ -24,6 +25,7 @@ npm run build          # node build.mjs → dist/ HTML 5개(독립 실행·공�
 
 ## 웹앱(PWA)
 같은 화면을 휴대폰·PC의 홈 화면/앱 목록에 설치하고, 인터넷이 끊겨도 열리게 한 판입니다(`dist/pwa/`).
+- **처음 여는 시간**: 한 파일(12 MB)을 나누어, 문서(압축 약 40 KB)로 첫 화면을 먼저 보이고 검색에 필요한 코드·자료(약 570 KB)를 뒤이어 받습니다. 최신·임상(약 0.5 MB)과 국내 제품(약 1.4 MB)은 그 메뉴를 열거나 검색할 때 받고, 못 받으면 "다시 시도"가 나옵니다. 한 번 연 뒤에는 모두 보관되어 오프라인에서도 모든 메뉴가 열립니다. 독립 실행·설치형 앱 파일은 전처럼 한 파일입니다.
 - **열어 보기(내 PC)**: `python3 -m http.server 8080 --directory dist/pwa` 를 실행하고 크롬에서 `http://localhost:8080/` 를 엽니다. 주소창 오른쪽의 설치 아이콘(또는 메뉴 → 앱 설치)으로 설치합니다.
 - **https 또는 localhost 에서만** 서비스 워커가 동작합니다. 같은 와이파이의 PC 주소(`http://192.168…`)로 휴대폰에서 열면 화면은 보이지만 설치·오프라인은 되지 않습니다. 휴대폰에 설치하려면 https 주소가 필요합니다.
 - **오프라인**: 첫 방문 때 화면(사전 포함 `index.html` 한 파일)·설치 정보·아이콘 4개, 모두 6개 파일을 기기에 보관합니다. 이후에는 인터넷 없이 열리고, 열 때마다 뒤에서 새 판을 받아 두었다가 다음에 엽니다. 서비스 워커는 같은 주소의 GET 요청만 다루므로 서버 프록시(LLM 호출) 요청은 건드리지 않습니다.
@@ -70,7 +72,7 @@ npm test               # tools/check_contrast.mjs + tests/ui.cjs + tests/layers_
 | `tests/_copy.cjs` | 시험이 화면에서 원문 그대로 확인하는 문구(맨 위 면책)와 버전(`package.json`) — 문구를 바꾸면 여기와 화면 소스만 고친다 |
 | `build.mjs` | 토큰 → CSS 변수, Tailwind, esbuild(React+React Flow) → 단일 HTML 다섯 가지(독립 실행·공유 페이지·설치형 앱·나란히 보기 2종) + 웹앱 폴더 `dist/pwa/`. `../web/js/medterm-ext-data.js` 가 있으면 확장 수록도, `medterm-new-data.js` · `medterm-products-data.js` · `medterm-law-data.js` · `layers.js` 가 있으면 새 층들도 함께 담는다(없으면 있는 것만). 빌드 때 `__ENABLE_PROXY__`(프록시 입력칸 표시)와 `__SURFACE__`(`web`·`share`·`app`·`showcase`, 안내 문구의 "이 앱/이 공유 화면/이 화면"), `__APP_VERSION__`(`package.json` 의 `version`)을 정한다. 앱 문서를 한 번 만들어 두 번째 것(나란히 보기)에 그대로 끼워 넣는다 |
 | `showcase/showcase.html` | **나란히 보기 틀**: 빌드가 `{{FONT_CSS}}`·`{{VERSION}}`·`{{APP_SHA}}`·`{{APP_SRC}}` 자리를 채운다. 앱 문서 전체는 한 번만 `<script type="text/plain" id="app-src">` 로 들어가고(SHA-256 기록), 실행 때 두 개의 `iframe srcdoc`(웹·휴대폰)으로 나뉘어 열린다 |
-| `pwa/` | 웹앱 재료: `icon.svg`(아이콘 원본) · `icons/`(PNG 4종, 저장소에 둠) · `sw.template.js`(서비스 워커 틀 — 버전 자리표시자를 빌드가 해시로 채움) |
+| `pwa/` | 웹앱 재료: `shell.html`(먼저 보이는 첫 화면 — 글은 Topbar·SearchTab 과 같아야 하며 시험이 견줌) · `icon.svg`(아이콘 원본) · `icons/`(PNG 4종, 저장소에 둠) · `sw.template.js`(서비스 워커 틀 — 버전 자리표시자를 빌드가 해시로 채움) |
 | `tools/make_icons.cjs` | `pwa/icon.svg` → `pwa/icons/*.png` (`npm run icons`, Playwright 필요) |
 | `tools/gen_notices.mjs` | `THIRD_PARTY_NOTICES.txt` 생성(`npm run notices`) |
 | `THIRD_PARTY_NOTICES.txt` | 실제 번들에 들어간 오픈소스 17개 패키지의 이름·버전·라이선스 원문 |

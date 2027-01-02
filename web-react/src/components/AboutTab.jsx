@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { BENCH, DATA, META, XMETA, layers, mt } from '../lib/mt.js';
 import { LITE } from '../lib/edition.js';
 import { reviewSummary } from '../lib/review.js';
+import { BOTH } from '../lib/useBig.js';
+import { BigGate } from './BigGate.jsx';
 import { Badge, Btn, Card } from './ui.jsx';
 import { nf } from './ExtParts.jsx';
 import { ExtLink } from './LayerParts.jsx';
@@ -129,6 +131,9 @@ const NOT_LINKED = [
 /** 추가 자료(최신 승인·임상·화합물 연결 / 국내 제품)의 건수·출처·숫자의 뜻·한계, 그리고 연결하지 못한 자료와 이유. 두 자료 모두 없으면 그리지 않는다. */
 function LayersSection() {
   if (!layers || (!layers.hasNew && !layers.hasProducts)) return null;
+  return <BigGate keys={BOTH} name="최신 승인·임상과 국내 제품"><LayersBody /></BigGate>;
+}
+function LayersBody() {
   const nm = layers.hasNew ? layers.newMeta : null; const pm = layers.hasProducts ? layers.prodMeta : null;
   const nc = (nm && nm.counts) || {}; const pc = (pm && pm.counts) || {};
   const srcs = [...((nm && nm.sources) || []), ...((pm && pm.sources) || [])];
