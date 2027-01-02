@@ -15,15 +15,21 @@
    law 범위: 약사법 쉬운 풀이(조문 항목마다 1개). 항목 id 는 자료의 LAW:… id 에서 만든다(LAW:2:2 → L-2_2, LAW:2-2 → L-2-2 로 구분).
    항목마다 h = 약사가 보는 내용(이름·상품명·원문 발췌·풀이 등)의 해시. 사전 내용이 바뀌면 h 가 달라져, 그 항목에 대한 지난 판정은 ‘지난 판’이 되어 현황에서 빠진다(다시 확인 필요).
 
+ ■ 심사 흐름(논문 심사를 본뜸, docs/약사검수_판정기준.md)
+   초심(약사마다 따로 판정) → 모두 ‘맞다’면 확정 · ‘다르다’면 수정 권장 → 운영자가 다시 조사해 고치고 답을 적음(add_reply) → 재심(새 내용에 대한 판정)
+   의견이 갈리면 토의(서로의 근거를 보고 답을 적어 다시 판정) → 일치하면 확정, 그래도 갈리면 세 명 이상의 다수 의견과 까닭을 적어 확정(add_decision).
+   확정에 필요한 약사 수(need)는 data/review/settings.json 의 값 하나로 정한다(기본 2).
+
  ■ 현황 계산(항목마다, 같은 h 의 판정만 센다)
    answered  : 약사가 판정을 표시한 항목                     confirmed : ‘다르다’ 없이 ‘같다’가 하나 이상인 항목
    issue     : ‘다르다’가 하나라도 있는 항목                 unsure    : ‘모르겠다’만 있는 항목
    need_recheck : 지난 판정만 있고 지금 내용에 대한 판정이 없는 항목
-   2단계(stage2) = 모든 항목에 판정이 있음.   3단계(stage3) = 모든 항목이 ‘다르다’ 없이 ‘같다’로 확인됐고, 그 ‘같다’ 중 하나는 확인서(attested)로 낸 것.
-   ‘다르다’가 있는 항목을 고쳐도(내용이 바뀌어 h 가 달라지므로) 다시 확인받아야 3단계가 된다.
+   attested_confirmed : 확정된 항목(확인서의 ‘같다’가 need 명 이상이고 ‘다르다’가 없음, 또는 토의 후 ‘같다’로 확정)
+   2단계(stage2) = 모든 항목에 판정이 있음.   3단계(stage3) = 모든 항목이 확정됨.
+   고친 항목은 내용이 바뀌어 h 가 달라지므로 다시 확인받아야 3단계가 된다.
 
  ■ 개인정보
-   저장 자료에는 판정·참고 자료 종류·날짜만 둔다. 약사가 쓴 메모(수정 제안)는 저장하지 않고 운영자 보고서에만 나온다(약학정보원 등 외부 자료의 글을 옮겨 적었을 수 있어서).
+   확인서(attested)에 동의한 약사의 의견(근거 자료·방법·의견·토의 답)은 이름 없이 검수자 번호로 저장하고, 앱에는 항목마다 ‘검토 약사 가·나’로만 나온다. 진행 상황 파일의 글은 저장하지 않는다.
    이름·소속은 약사가 공개에 동의한 경우에만 저장한다(아니면 ‘비공개 약사’). 면허번호·연락처는 받지도 저장하지도 않는다.
 """
 import datetime, hashlib, json, os, re, unicodedata
@@ -31,9 +37,29 @@ import datetime, hashlib, json, os, re, unicodedata
 SCHEMA = 'medterm-kr-review/1'      # 약사가 앱에서 내보내는 제출 파일 형식
 STORE_SCHEMA = 1                    # data/review/pharmacist_reviews.json 형식
 VERDICTS = ('ok', 'diff', 'unsure')
-REFS = ('health.kr', 'mfds', 'book', 'law', 'other')
+REFS = ('health.kr', 'mfds', 'book', 'law', 'paper', 'other')
 SCOPE_LABEL = {'names': '성분 한글명·국내 상품명', 'law': '약사법 쉬운 풀이'}
 STORE_NAME = 'pharmacist_reviews.json'
+# 판정 기준(초안 1판) — docs/약사검수_판정기준.md 와 같은 말이어야 한다(시험이 확인). 모두 맞으면 ‘맞다’, 하나라도 어긋나면 ‘다르다’(어긋난 기준 번호를 c 에 적음), 자료를 봐도 정할 수 없으면 ‘모르겠다’.
+X0 = ['X0', '고쳐도 쓸 수 없어 사전에서 빼는 것이 낫다(싣지 않음 권고).']
+CHECKS = {
+    # 번호 X0 은 어느 종류에나 있는 ‘싣지 않음 권고’(논문 심사의 게재 불가에 해당)
+    'ing': [['I1', '영문 성분과 한글 이름이 같은 성분이다(염이나 이성질체가 다른 것으로 바뀌지 않았다).'],
+            ['I2', '한글 이름이 식약처 허가 정보에서 쓰는 표기와 같다.'],
+            ['I3', '‘다른 표기’가 있으면 그것도 같은 성분을 가리킨다.'], X0],
+    'brand': [['B1', '국내에서 허가가 살아 있는 품목의 이름이고 철자가 맞다.'],
+              ['B2', '그 품목의 주성분이 여기 적힌 성분이다.'],
+              ['B3', '같은 상품명이 제형이나 품목에 따라 다른 성분(염 포함)이나 복합제를 뜻하지 않는다.'], X0],
+    'law': [['L1', '조문 번호와 시행 상태가 현행 약사법과 같다.'],
+            ['L2', '누가, 무엇을, 해야 하는지·할 수 있는지·하면 안 되는지가 원문과 같다.'],
+            ['L3', '빠지면 잘못 행동하게 되는 단서나 예외가 빠지지 않았다.'],
+            ['L4', '약국 실무에서 쓰는 뜻과 어긋나거나 오해를 부르는 말이 없다.'], X0],
+}
+WAYS = [['W1', '자료 원문을 열어 한 줄씩 비교했다'], ['W2', '서로 다른 자료 두 곳 이상과 비교했다'], ['W3', '논문이나 진료·조제 지침을 찾아 확인했다'], ['W4', '약국 실무 경험으로 판단했다']]
+SETTINGS_NAME = 'settings.json'
+DEFAULT_NEED = 2                     # 확정에 필요한 약사 수(바꾸는 곳: data/review/settings.json 의 need)
+TEXTS = (('m', '메모'), ('s', '참고 자료'), ('w', '검토 방법'), ('d', '토의 답'))  # 항목마다 적는 글. m = 검토 의견
+AI_NAME = 'ai_prereview.json'        # AI 1차 검토(참고 의견) — tools/ai_prereview.py 가 만든다
 MAX_NAME, MAX_ORG, MAX_NOTE, MAX_OTHER = 40, 80, 300, 80
 MAX_FILE_BYTES = 1_000_000
 
@@ -82,8 +108,8 @@ def build_items(data_dir):
         laws = []
         for i, e in enumerate(sorted(law['e'], key=lambda e: art_key(e['a'])), 1):
             ex, exn = e.get('ex', ''), e.get('exn', '')
-            laws.append({'id': 'L-' + e['id'].split(':', 1)[1].replace(':', '_'), 'no': i, 'a': e['a'], 't': e['t'], 'g': groups.get(e['g'], e['g']), 'ex': ex, 'exn': exn, 'pl': e['pl'], 'st': e['st'],
-                         'h': _h(['law', e['a'], e['t'], ex, exn, e['pl'], e['st']])})
+            laws.append({'id': 'L-' + e['id'].split(':', 1)[1].replace(':', '_'), 'no': i, 'a': e['a'], 't': e['t'], 'g': groups.get(e['g'], e['g']), 'ex': ex, 'exn': exn, 'pl': e['pl'], 'st': e['st'], **({'eff': e['eff']} if e.get('eff') else {}),
+                         'h': _h(['law', e['a'], e['t'], ex, exn, e['pl'], e['st']] + ([e['eff']] if e.get('eff') else []))})
         items['law'] = laws
         scopes['law'] = {'label': SCOPE_LABEL['law'], 'n': len(laws), 'eff': law['meta'].get('upcoming_effective', '')}
     for sid, lst in items.items():
@@ -162,25 +188,40 @@ def validate_submission(sub, items, today=None):
     unknown = [i for i in ans if i not in cur]
     if unknown:
         raise ReviewError(f'이 자료에 없는 항목 id 가 있습니다({len(unknown)}개: {", ".join(map(str, unknown[:5]))}) — 다른 판의 앱에서 만든 파일일 수 있습니다')
-    good, stale, notes = {}, [], {}
+    ways = sub.get('ways', [])
+    if not isinstance(ways, list) or any(w not in {k for k, _ in WAYS} for w in ways):
+        raise ReviewError('ways(검토 방법)에 알 수 없는 값이 있습니다: ' + repr(ways)[:80])
+    good, stale, notes, bare = {}, [], {}, []
+    known = {k: {c for c, _ in v} for k, v in CHECKS.items()}
     for iid, a in ans.items():
         if not isinstance(a, dict) or a.get('v') not in VERDICTS:
             raise ReviewError(f'{iid}: 판정(v)은 {"/".join(VERDICTS)} 중 하나여야 합니다')
         if not isinstance(a.get('h'), str) or not 1 <= len(a['h']) <= 20:
             raise ReviewError(f'{iid}: 내용 표시(h)가 없습니다')
-        note = clean_text(a.get('m'), MAX_NOTE, f'{iid} 메모', one_line=False)
+        txt = {k: clean_text(a.get(k), MAX_NOTE, f'{iid} {lab}', one_line=False) for k, lab in TEXTS}
+        note = txt['m']
+        codes = a.get('c', [])
+        if not isinstance(codes, list) or any(c not in known[cur[iid].get('k', sid)] for c in codes) or (codes and a['v'] != 'diff'):
+            raise ReviewError(f'{iid}: 어긋난 기준(c)에 알 수 없는 값이 있거나 ‘다르다’가 아닌 판정에 붙어 있습니다')
         if a['h'] != cur[iid]['h']:
             stale.append(iid)
             continue
         good[iid] = {'v': a['v'], 'h': a['h']}
         if sub['attested']:
             good[iid]['a'] = 1
+            good[iid].update({k: t for k, t in txt.items() if t})
+        if codes:
+            good[iid]['c'] = sorted(set(codes))
         if note:
             notes[iid] = note
+        if sub['attested'] and ((a['v'] != 'ok' and not note) or (a['v'] == 'diff' and not (codes and txt['s']))):
+            bare.append(iid)
     warns = [f'사전 내용이 바뀐 뒤라 반영하지 않은 판정 {len(stale)}개: ' + ', '.join(stale[:8]) + (' …' if len(stale) > 8 else '')] if stale else []
+    if bare:
+        warns.append(f'‘다르다·모르겠다’인데 어긋난 기준·참고 자료·의견이 비어 있는 판정 {len(bare)}개(약사에게 물어보세요): ' + ', '.join(bare[:8]) + (' …' if len(bare) > 8 else ''))
     if not good:
         raise ReviewError('지금 자료와 내용이 맞는 판정이 하나도 없습니다(앱 판이 달라 모든 항목이 바뀐 듯합니다). 새 판의 앱에서 다시 판정해 주세요')
-    clean = {'scope': sid, 'reviewer': {'name': name, 'affiliation': org, 'public': rv['public']}, 'refs': sorted(set(refs)), 'refs_other': other, 'attested': sub['attested'],
+    clean = {'scope': sid, 'reviewer': {'name': name, 'affiliation': org, 'public': rv['public']}, 'refs': sorted(set(refs)), 'ways': sorted(set(ways)), 'refs_other': other, 'attested': sub['attested'],
              'created': created, 'answers': good, 'notes': notes, 'stale': stale}
     return clean, warns
 
@@ -188,7 +229,7 @@ def validate_submission(sub, items, today=None):
 # ── 저장 자료(병합 결과) ──
 def empty_store():
     return {'meta': {'schema': STORE_SCHEMA,
-                     'note': '약사가 앱의 ‘약사 검수 참여’에서 낸 확인서를, 운영자가 약사 면허를 확인한 뒤 tools/merge_pharmacist_reviews.py 로 합친 기록입니다. 판정·날짜·참고 자료 종류만 담고 메모는 담지 않습니다. 이름·소속은 약사가 공개에 동의한 경우에만 있습니다.'},
+                     'note': '약사가 앱의 ‘약사 검수 참여’에서 낸 확인서를, 운영자가 약사 면허를 확인한 뒤 tools/merge_pharmacist_reviews.py 로 합친 기록입니다. 확인서에 동의한 약사의 의견은 이름 없이 번호로 담습니다. 이름·소속은 약사가 공개에 동의한 경우에만 있습니다.'},
             'reviewers': {}, 'reviews': []}
 
 
@@ -235,28 +276,163 @@ def merge_submission(store, items, sub, license_verified, verified_on, reviewer_
     if rev is None:
         rev = {'pid': pid, 'scope': sid, 'answers': {}}
         store['reviews'].append(rev)
-    rev['answers'].update(sub_clean['answers'])
+    rev['answers'], old = {**rev['answers'], **sub_clean['answers']}, rev['answers']
+    for iid in sub_clean['answers']:             # 내용이 바뀌었거나 판정을 바꾼 경우 지난 판정을 남긴다(재심·토의 기록)
+        o, n = old.get(iid), sub_clean['answers'][iid]
+        if o and o.get('a') and (o['h'], o['v']) != (n['h'], n['v']):
+            rev.setdefault('past', {}).setdefault(iid, []).append(o)
+    now = {it['id']: it for it in items['items'][sid]}
+    for iid, a in sub_clean['answers'].items():  # 고치기 전 글을 재심 때 보여 주려고, 문제가 제기된 판의 글을 남긴다
+        if a['v'] != 'ok':
+            store.setdefault('seen', {}).setdefault(iid, {})[a['h']] = item_text(now[iid])
     rev['refs'] = sub_clean['refs']
+    if sub_clean['ways']:
+        rev['ways'] = sub_clean['ways']
+    else:
+        rev.pop('ways', None)
     rev['refs_other'] = sub_clean['refs_other']
     rev['updated'] = max(sub_clean['created'], rev.get('updated', ''))
     rev['verified_on'] = verified_on
     store['reviews'].sort(key=lambda r: (_pid_num(r['pid']), r['scope']))
     cnt = {v: sum(1 for a in sub_clean['answers'].values() if a['v'] == v) for v in VERDICTS}
     cur = {it['id']: it for it in items['items'][sid]}
-    flagged = [{'id': i, 'verdict': sub_clean['answers'][i]['v'], 'note': sub_clean['notes'].get(i, ''), 'item': cur[i]} for i in sub_clean['answers'] if sub_clean['answers'][i]['v'] != 'ok']
+    flagged = [{'id': i, 'verdict': sub_clean['answers'][i]['v'], 'codes': sub_clean['answers'][i].get('c', []), 'note': sub_clean['notes'].get(i, ''), 'item': cur[i]} for i in sub_clean['answers'] if sub_clean['answers'][i]['v'] != 'ok']
     flagged.sort(key=lambda f: f['item']['no'])
     return {'pid': pid, 'scope': sid, 'reviewer_raw': {'name': rv['name'], 'affiliation': rv['affiliation'], 'public': rv['public']}, 'attested': sub_clean['attested'],
             'count': len(sub_clean['answers']), 'verdicts': cnt, 'warnings': warns, 'flagged': flagged, 'created': sub_clean['created']}
 
 
+# ── 심사 흐름: 항목의 상태 · 재심 답 · 토의 후 확정 ──
+def load_need(data_dir):
+    """확정에 필요한 약사 수. data/review/settings.json 이 없으면 기본값."""
+    p = os.path.join(data_dir, 'review', SETTINGS_NAME)
+    need = _load(p).get('need') if os.path.exists(p) else DEFAULT_NEED
+    if type(need) is not int or not 1 <= need <= 5:
+        raise ReviewError(f'{SETTINGS_NAME}: need(확정에 필요한 약사 수)는 1~5 사이의 수여야 합니다')
+    return need
+
+
+def item_text(it):
+    """검수 대상 글 한 줄(재심 때 ‘고치기 전’으로 보여 준다)."""
+    if it.get('k') == 'ing':
+        return it['ko'] + (f" (다른 표기: {', '.join(it['alt'])})" if it.get('alt') else '')
+    return f"{it['b']} — {it['ko']}" if it.get('k') == 'brand' else it['pl']
+
+
+def _votes(store, sid):
+    """{항목 id: [(pid, 판정 기록, 지난 것인가)…]} — 면허 확인일이 있는 기록만, 검수자 번호 순."""
+    out = {}
+    for r in sorted((r for r in store.get('reviews', []) if r['scope'] == sid and r.get('verified_on')), key=lambda r: _pid_num(r['pid'])):
+        for iid, lst in r.get('past', {}).items():
+            out.setdefault(iid, []).extend((r['pid'], a, True) for a in lst)
+        for iid, a in r['answers'].items():
+            out.setdefault(iid, []).append((r['pid'], a, False))
+    return out
+
+
+def item_states(items, store, sid, need):
+    """항목마다 {'st', 'ok', 'diff', 'unsure', 'round', 're', 'dec'}.  st: wait 대기 · ing 심사 중 · revise 수정 권장 · discuss 토의 · fixed 확정.
+    ok 는 확인서의 ‘같다’만 센다. 진행 상황 파일의 ‘다르다’도 확정을 막는다(안전한 쪽)."""
+    votes, out = _votes(store, sid), {}
+    for it in items['items'][sid]:
+        iid, h = it['id'], it['h']
+        cur = [a for _, a, past in votes.get(iid, []) if not past and a['h'] == h]
+        ok, diff = sum(1 for a in cur if a['v'] == 'ok' and a.get('a')), sum(1 for a in cur if a['v'] == 'diff')
+        replies = [r for r in store.get('replies', []) if r['id'] == iid]
+        re_ = next((r for r in reversed(replies) if r['to'] == h), None)
+        dec = next((d for d in reversed(store.get('decisions', [])) if d['id'] == iid and d['h'] == h), None)
+        if dec:
+            st = 'fixed' if dec['v'] == 'ok' else 'revise'
+        elif diff and (any(a['v'] == 'ok' for a in cur) or (re_ and re_['from'] == h)):   # 의견이 갈리거나, 운영자가 고치지 않는 까닭을 답했다
+            st = 'discuss'
+        elif diff:
+            st = 'revise'
+        elif ok >= need:
+            st = 'fixed'
+        else:
+            st = 'ing' if cur else 'wait'
+        out[iid] = {'st': st, 'ok': ok, 'diff': diff, 'unsure': sum(1 for a in cur if a['v'] == 'unsure'), 'round': 1 + sum(1 for r in replies if r['to'] != r['from']), 're': re_, 'dec': dec}
+    return out
+
+
+def peer_payload(items, store, need):
+    """앱에 담을 심사 기록. 판정이나 답이 있는 항목만. 검토 약사는 항목 안에서만 쓰는 ‘가·나·다’로 나오고 번호·이름은 담지 않는다."""
+    out = {}
+    for sid in items['items']:
+        votes, got, states = _votes(store, sid), {}, item_states(items, store, sid, need)
+        for it in items['items'][sid]:
+            s = states[it['id']]
+            vs = votes.get(it['id'], [])
+            if s['st'] == 'wait' and not s['re'] and not vs:
+                continue
+            pids = list(dict.fromkeys(p for p, _, _ in vs))
+            frm = s['re']['from'] if s['re'] else None
+            op = [{'by': '가나다라마바사아자차카타파하'[pids.index(p) % 14], 'v': a['v'], **({'old': 1} if past or a['h'] != it['h'] else {}), **{k: a[k] for k in ('c', 's', 'w', 'm', 'd') if a.get(k)}}
+                  for p, a, past in vs if a.get('a') and a['h'] in (it['h'], frm)]
+            e = {k: s[k] for k in ('st', 'ok', 'diff', 'unsure', 'round')}
+            if op:
+                e['op'] = op
+            if s['re']:
+                e['re'] = {k: s['re'][k] for k in ('date', 'text', 'before') if s['re'].get(k)}
+                if s['re']['from'] == it['h']:
+                    e['re']['same'] = 1
+            if s['dec']:
+                e['dec'] = {k: s['dec'][k] for k in ('date', 'v', 'why')}
+            got[it['id']] = e
+        out[sid] = got
+    return out
+
+
+def _find(items, iid):
+    for sid, lst in items['items'].items():
+        for it in lst:
+            if it['id'] == iid:
+                return sid, it
+    raise ReviewError(f'이 자료에 없는 항목입니다: {iid}')
+
+
+def add_reply(store, items, iid, text, date, today=None):
+    """수정 권장에 대한 답(논문의 ‘수정 답변서’). 사전을 고친 뒤 부르면 재심이 열리고, 고치지 않고 부르면 그대로 둔 까닭으로 남아 토의가 열린다."""
+    sid, it = _find(items, iid)
+    _date(date, '답한 날', today or datetime.date.today())
+    text = clean_text(text, MAX_NOTE, '답', required=True, one_line=False)
+    hs = [a['h'] for _, a, _ in _votes(store, sid).get(iid, []) if a['v'] != 'ok']
+    if not hs:
+        raise ReviewError(f'{iid}: ‘다르다·모르겠다’ 의견이 없어 답할 것이 없습니다')
+    frm = it['h'] if it['h'] in hs else next((h for h in reversed(list(store.get('seen', {}).get(iid, {}))) if h in hs), hs[-1])
+    r = {'id': iid, 'from': frm, 'to': it['h'], 'date': date, 'text': text}
+    if frm != it['h'] and store.get('seen', {}).get(iid, {}).get(frm):
+        r['before'] = store['seen'][iid][frm]
+    store['replies'] = [x for x in store.get('replies', []) if (x['id'], x['to']) != (iid, it['h'])] + [r]
+    return r
+
+
+def add_decision(store, items, iid, why, date, need, today=None):
+    """토의 뒤에도 갈린 항목을 세 명 이상의 다수 의견으로 정한다. 결론은 약사들의 표에서 나오며 운영자가 고를 수 없다."""
+    sid, it = _find(items, iid)
+    _date(date, '확정한 날', today or datetime.date.today())
+    why = clean_text(why, MAX_NOTE, '확정한 까닭', required=True, one_line=False)
+    s = item_states(items, store, sid, need)[iid]
+    if s['st'] != 'discuss':
+        raise ReviewError(f'{iid}: 토의 중인 항목이 아닙니다')
+    att = [a['v'] for _, a, past in _votes(store, sid)[iid] if not past and a['h'] == it['h'] and a.get('a') and a['v'] != 'unsure']
+    ok, diff = att.count('ok'), att.count('diff')
+    if len(att) < max(3, need + 1) or ok == diff or (ok > diff and ok < need):
+        raise ReviewError(f'{iid}: 확인서로 판정한 약사가 {max(3, need + 1)}명 이상이고 한쪽이 많아야 정할 수 있습니다(지금 맞다 {ok} · 다르다 {diff})')
+    d = {'id': iid, 'h': it['h'], 'v': 'ok' if ok > diff else 'diff', 'date': date, 'why': why}
+    store.setdefault('decisions', []).append(d)
+    return d
+
+
 # ── 현황 계산 ──
-def compute_status(items, store):
+def compute_status(items, store, need=DEFAULT_NEED):
     """범위마다 현황(위 모듈 설명)과 전체 기준일. 같은 h 의 판정만 센다. 확인일(verified_on)이 없는 검수 기록은 세지 않는다."""
     reviewers = store.get('reviewers', {})
     out, asof = {}, None
     for sid, sc in items['scopes'].items():
         its = items['items'][sid]
         hmap = {it['id']: it['h'] for it in its}
+        states = item_states(items, store, sid, need)
         per, old, who = {}, set(), {}
         for r in store.get('reviews', []):
             if r['scope'] != sid or not r.get('verified_on'):
@@ -276,14 +452,14 @@ def compute_status(items, store):
                 who[r['pid']] = {'name': rp.get('name') if rp.get('public') else None, 'org': (rp.get('affiliation') or None) if rp.get('public') else None,
                                  'date': r.get('updated'), 'n': seen, 'att': att}
                 asof = max(asof or '', r['verified_on'])
-        issue = conf = uns = attc = 0
+        issue = conf = uns = 0
+        attc = sum(1 for s in states.values() if s['st'] == 'fixed')
         for lst in per.values():
             vs = [v for v, _ in lst]
             if 'diff' in vs:
                 issue += 1
             elif 'ok' in vs:
                 conf += 1
-                attc += 1 if any(v == 'ok' and a for v, a in lst) else 0
             else:
                 uns += 1
         n = len(its)
@@ -293,12 +469,36 @@ def compute_status(items, store):
     return {'scopes': out, 'asof': asof}
 
 
+# ── AI 1차 검토(참고 의견) ──
+def load_ai(path, items):
+    """data/review/ai_prereview.json 에서 지금 내용과 맞는(같은 h) 의견만 골라 {'meta', 'items': {범위: {항목 id: {'v','why'}}}, 'stale': n} 로 돌려준다. 파일이 없으면 None.
+    AI 의견은 약사의 판정이 아니다: 현황(2·3단계) 계산에 절대 쓰지 않는다(compute_status 는 이 자료를 받지 않는다)."""
+    if not os.path.exists(path):
+        return None
+    ai = _load(path)
+    out, stale = {}, 0
+    for sid, lst in items['items'].items():
+        cur, got = {it['id']: it['h'] for it in lst}, {}
+        for iid, a in ai.get('items', {}).get(sid, {}).items():
+            if cur.get(iid) == a.get('h'):
+                got[iid] = {'v': a['v'], 'why': a['why']}
+            else:
+                stale += 1
+        out[sid] = got
+    return {'meta': ai['meta'], 'items': out, 'stale': stale}
+
+
 def app_payload(data_dir):
     """앱에 담을 덩어리(window.MEDTERM_REVIEW): 항목·범위·현황. 자료 폴더의 review/pharmacist_reviews.json 이 없으면 ‘아직 아무도 안 함’."""
     items = build_items(data_dir)
     store = load_store(os.path.join(data_dir, 'review', STORE_NAME))
-    st = compute_status(items, store)
-    return {'schema': 1, 'scopes': items['scopes'], 'items': items['items'], 'status': st['scopes'], 'asof': st['asof']}
+    need = load_need(data_dir)
+    st = compute_status(items, store, need)
+    out = {'schema': 1, 'need': need, 'ways': WAYS, 'peer': peer_payload(items, store, need), 'scopes': items['scopes'], 'items': items['items'], 'checks': CHECKS, 'status': st['scopes'], 'asof': st['asof']}
+    ai = load_ai(os.path.join(data_dir, 'review', AI_NAME), items)
+    if ai:
+        out['ai'] = {'made': ai['meta']['made'], 'how': ai['meta'].get('how', {}), 'items': ai['items']}
+    return out
 
 
 # ── 저장 자료 점검(--check) ──
@@ -343,8 +543,15 @@ def check_store(store, items):
             errs.append(f'{where}: refs 에 알 수 없는 값')
         cur = {it['id'] for it in items['items'][r['scope']]}
         for iid, a in r.get('answers', {}).items():
-            if not isinstance(a, dict) or a.get('v') not in VERDICTS or not isinstance(a.get('h'), str) or set(a) - {'v', 'h', 'a'}:
+            if not isinstance(a, dict) or a.get('v') not in VERDICTS or not isinstance(a.get('h'), str) or set(a) - {'v', 'h', 'a', 'c', 'm', 's', 'w', 'd'} or ({'m', 's', 'w', 'd'} & set(a) and not a.get('a')):
                 errs.append(f'{where}.{iid}: 판정 기록 형식이 맞지 않습니다')
             if iid not in cur:
                 warns.append(f'{where}.{iid}: 지금 자료에 없는 항목(자료에서 빠진 듯)')
+    known = {it['id'] for lst in items['items'].values() for it in lst}
+    for key, need_keys in (('replies', {'id', 'from', 'to', 'date', 'text'}), ('decisions', {'id', 'h', 'v', 'date', 'why'})):
+        for i, r in enumerate(store.get(key, [])):
+            if not isinstance(r, dict) or not need_keys <= set(r) or not all(isinstance(r[k], str) and r[k] for k in need_keys):
+                errs.append(f'{key}[{i}]: 기록 형식이 맞지 않습니다')
+            elif r['id'] not in known:
+                warns.append(f'{key}[{i}]: 지금 자료에 없는 항목 {r["id"]}')
     return errs, warns

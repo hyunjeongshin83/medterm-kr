@@ -1,15 +1,15 @@
 // 약사 검수 참여(검수 2·3단계) — 화면 쪽 자료 읽기 · 이 기기에 판정 보관 · 확인서 내보내기·불러오기.
 // 검수 항목과 현황은 빌드가 담은 window.MEDTERM_REVIEW(build/review_lib.py 가 계산)에서 읽는다. 이 파일은 현황을 계산하지 않는다:
 // 약사가 이 화면에서 만든 확인서는 운영자가 약사 면허를 따로 확인해 병합 도구(tools/merge_pharmacist_reviews.py)로 합친 뒤 다음 빌드에서 현황에 나타난다.
-// 곧, 앱 안에서 스스로 ‘검수 완료’를 만들 길이 없다. 네트워크 요청도 없다(서버로 보내는 것이 없고, 약사가 파일을 직접 전달한다).
+// 곧, 앱 안에서 스스로 ‘검수 완료’를 만들 길이 없다. 네트워크 요청은 ‘바로 제출하기’를 약사가 누를 때 한 번뿐이고, 받을 곳(web-react/submit.json)을 정하지 않은 판에는 그 단추가 없다.
 import { layers } from './mt.js';
 import { APP_VERSION } from './version.js';
 
 export const SCHEMA = 'medterm-kr-review/1'; //                         내보내는 파일 형식(build/review_lib.py 의 SCHEMA 와 같아야 함 — tests/review_ui.cjs 가 확인)
 export const STORE_KEY = 'medterm-kr-review-v1';
-export const MAX = { name: 40, org: 80, note: 200, other: 80, file: 1000000 }; // 파이썬 쪽 한도(40·80·300·80·1,000,000)보다 같거나 작게
+export const MAX = { name: 40, org: 80, note: 300, other: 80, file: 1000000 }; // 파이썬 쪽 한도(40·80·300·80·1,000,000)보다 같거나 작게
 export const VERDICTS = [['ok', '맞다'], ['diff', '다르다'], ['unsure', '모르겠다']];
-export const REFS = [['health.kr', '약학정보원(health.kr)'], ['mfds', '식약처 의약품안전나라'], ['book', '약학정보 책'], ['law', '법제처 약사법 본문'], ['other', '기타']];
+export const REFS = [['health.kr', '약학정보원(health.kr)'], ['mfds', '식약처 의약품안전나라'], ['book', '약학정보 책'], ['law', '법제처 약사법 본문'], ['paper', '논문·지침'], ['other', '기타']];
 const VSET = new Set(VERDICTS.map(([v]) => v));
 const RSET = new Set(REFS.map(([k]) => k));
 const ID_OK = /^[A-Z]-[A-Za-z0-9_-]{1,50}$/; //                       항목 id(N-161 · B-161-d2cc30 · L-2_1). 이 모양이 아닌 열쇠는 받지 않는다(__proto__ 같은 이름 방지).
@@ -49,8 +49,16 @@ export function availableScopes() {
 }
 
 /* ── 이 기기(브라우저)에 보관: 입력한 판정이 사라지지 않게 한다. 저장소를 못 쓰면(개인정보 보호 모드·WebView 설정) 열려 있는 동안만 쓰는 대체 보관으로 돌아선다. ── */
-const blank = () => ({ v: 1, rev: { name: '', org: '', pub: false, lic: false }, refs: [], other: '', att: false, scope: '', ans: {} });
-const noteKept = (v, m) => (v === 'ok' || !m ? {} : { m: cut(m, MAX.note) });
+const blank = () => ({ v: 1, rev: { name: '', org: '', pub: false, lic: false }, refs: [], ways: [], other: '', att: false, scope: '', ans: {} });
+export const TEXTS = ['s', 'w', 'm', 'd']; // 항목마다 적는 글: 참고 자료 · 검토 방법 · 검토 의견 · 토의 답
+const noteKept = (a) => Object.fromEntries(TEXTS.filter((k) => typeof a[k] === 'string' && a[k]).map((k) => [k, cut(a[k], MAX.note)]));
+const codesKept = (v, c) => { const l = v === 'diff' && Array.isArray(c) ? [...new Set(c.filter((x) => typeof x === 'string' && /^[A-Z]\d$/.test(x)))].sort() : []; return l.length ? { c: l } : {}; };
+
+/** 이 항목의 판정 기준 [[번호, 문장]…] (build/review_lib.py 의 CHECKS). 자료에 없으면 빈 목록. */
+export function checksFor(R, scope, it) {
+  const l = R && R.checks && R.checks[it ? it.k || scope : scope];
+  return Array.isArray(l) ? l : [];
+}
 
 function sane(o) {
   const b = blank();
@@ -58,6 +66,7 @@ function sane(o) {
   const r = o.rev && typeof o.rev === 'object' ? o.rev : {};
   b.rev = { name: cut(r.name, MAX.name), org: cut(r.org, MAX.org), pub: r.pub === true, lic: r.lic === true };
   b.refs = Array.isArray(o.refs) ? o.refs.filter((k) => RSET.has(k)) : [];
+  b.ways = Array.isArray(o.ways) ? o.ways.filter((k) => /^W\d$/.test(k)) : [];
   b.other = cut(o.other, MAX.other);
   b.scope = typeof o.scope === 'string' && /^[a-z]{1,12}$/.test(o.scope) ? o.scope : '';
   if (o.ans && typeof o.ans === 'object') {
@@ -65,7 +74,7 @@ function sane(o) {
       if (!/^[a-z]{1,12}$/.test(sid) || !m || typeof m !== 'object') continue;
       const out = {};
       for (const [id, a] of Object.entries(m)) {
-        if (ID_OK.test(id) && a && typeof a === 'object' && VSET.has(a.v) && typeof a.h === 'string' && a.h.length >= 1 && a.h.length <= 20) out[id] = { v: a.v, h: a.h, ...noteKept(a.v, a.m) };
+        if (ID_OK.test(id) && a && typeof a === 'object' && VSET.has(a.v) && typeof a.h === 'string' && a.h.length >= 1 && a.h.length <= 20) out[id] = { v: a.v, h: a.h, ...codesKept(a.v, a.c), ...noteKept(a) };
       }
       b.ans[sid] = out;
     }
@@ -120,10 +129,22 @@ export const todayStr = () => { const d = new Date(); const p = (n) => String(n)
 /** 내보내기 전에 빠진 것(비어 있으면 내보낼 수 있다). */
 export function exportProblems(R, scope, st) {
   const p = [];
+  const { live } = liveAnswers(R, scope, st.ans[scope]);
   if (!clean(st.rev.name, MAX.name)) p.push('검수자 이름을 적어 주세요.');
   if (!st.rev.lic) p.push('‘약사 면허를 가지고 있습니다’에 표시해 주세요.');
-  if (!Object.keys(liveAnswers(R, scope, st.ans[scope]).live).length) p.push('판정한 항목이 아직 없습니다.');
+  if (!Object.keys(live).length) p.push('판정한 항목이 아직 없습니다.');
   if (st.refs.includes('other') && !clean(st.other, MAX.other)) p.push('‘기타’를 고르셨다면 참고한 자료의 이름을 적어 주세요.');
+  if (st.att && !st.refs.length) p.push('참고한 자료를 하나 이상 골라 주세요.');
+  if (st.att && waysOf(R).length && !(st.ways || []).length) p.push('검토 방법을 하나 이상 골라 주세요.');
+  if (st.att) { // 확인서는 까닭까지 있어야 고칠 수 있다. 진행 상황 파일은 비어 있어도 내보낸다.
+    const no = (f) => R.items[scope].filter((it) => live[it.id] && f(live[it.id], it)).map((it) => it.no);
+    const say = (l, t) => { if (l.length) p.push(`${l.slice(0, 5).join('·')}번${l.length > 5 ? ` 외 ${l.length - 5}개` : ''}: ${t}`); };
+    say(no((a, it) => a.v === 'diff' && checksFor(R, scope, it).length && !(a.c && a.c.length)), '‘다르다’는 어긋난 기준을 하나 이상 골라 주세요.');
+    say(no((a) => a.v === 'diff' && !clean(a.s, MAX.note)), '‘다르다’는 참고한 자료를 적어 주세요.');
+    say(no((a) => a.v === 'diff' && !clean(a.m, MAX.note)), '‘다르다’는 고칠 말과 까닭을 적어 주세요.');
+    say(no((a) => a.v === 'unsure' && !clean(a.m, MAX.note)), '‘모르겠다’는 무엇을 더 확인해야 하는지 적어 주세요.');
+    say(no((a, it) => (peerOf(R, scope, it.id) || {}).st === 'discuss' && !clean(a.d, MAX.note)), '토의 중인 항목은 다른 의견에 대한 답을 적어 주세요.');
+  }
   return p;
 }
 
@@ -135,8 +156,10 @@ export function buildExport(R, scope, st) {
     const a = live[it.id];
     if (!a) continue;
     const o = { v: a.v, h: it.h };
-    const m = a.v === 'ok' ? '' : clean(a.m, MAX.note);
-    if (m) o.m = m;
+    const known = checksFor(R, scope, it).map(([k]) => k);
+    const c = a.v === 'diff' && a.c ? a.c.filter((k) => known.includes(k)) : [];
+    if (c.length) o.c = c;
+    TEXTS.forEach((k) => { const t = clean(a[k], MAX.note); if (t) o[k] = t; });
     answers[it.id] = o;
   }
   const refs = REFS.map(([k]) => k).filter((k) => st.refs.includes(k));
@@ -148,6 +171,7 @@ export function buildExport(R, scope, st) {
     created: todayStr(),
     reviewer: { name: clean(st.rev.name, MAX.name), affiliation: clean(st.rev.org, MAX.org), public: !!st.rev.pub, license_claimed: !!st.rev.lic },
     refs,
+    ways: waysOf(R).map(([k]) => k).filter((k) => (st.ways || []).includes(k)),
     refs_other: refs.includes('other') ? clean(st.other, MAX.other) : '',
     attested: !!st.att,
     answers,
@@ -178,6 +202,83 @@ export async function copyText(text, getBox) {
   return false;
 }
 
+/* ── 공유로 보내기: 휴대폰의 공유 창(카카오톡·메일 등)으로 확인서 파일을 넘긴다. 어디로 보낼지는 약사가 고른다. ── */
+const shareFile = (name, text) => new File([text], name.replace(/\.json$/, '.txt'), { type: 'text/plain' }); // 공유 창은 .json 을 받지 않는 곳이 많아 .txt 로 넘긴다(내용은 같고, 불러오기·병합 도구는 내용만 본다)
+export function canShare() {
+  try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files: [shareFile('a.json', '{}')] })); } catch (e) { return false; }
+}
+/** 'sent' 공유 창으로 넘김 · 'cancel' 약사가 닫음 · 'fail' 못 함 */
+export async function shareOut(name, text) {
+  try { await navigator.share({ files: [shareFile(name, text)], title: 'MedTerm-KR 약사 검수 확인서' }); return 'sent'; } catch (e) { return e && e.name === 'AbortError' ? 'cancel' : 'fail'; }
+}
+
+/* ── 바로 제출하기: 받을 곳이 정해진 판에서만. 참여 코드(면허를 확인한 약사에게 운영자가 드림)와 확인서를 한 번 보낸다. ── */
+// eslint-disable-next-line no-undef
+const SUBMIT = typeof __SUBMIT__ !== 'undefined' ? __SUBMIT__ : null;
+export const submitOn = () => !!(SUBMIT && SUBMIT.url && SUBMIT.key);
+const SUBMIT_ERR = { code: '참여 코드가 맞지 않습니다. MedIT에서 받은 코드를 다시 확인해 주세요.', limit: '오늘 보낼 수 있는 횟수를 넘었습니다. 내일 다시 보내 주세요.', format: '확인서 형식이 맞지 않아 받지 못했습니다. ‘파일로 저장’해서 보내 주세요.' };
+export async function submitReview(code, obj) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(`${SUBMIT.url}/rest/v1/rpc/medterm_submit_review`, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', apikey: SUBMIT.key }, body: JSON.stringify({ code: clean(code, 40), payload: obj }) });
+    const j = await r.json().catch(() => null);
+    if (r.ok && j && j.ok === true) return { ok: true, id: String(j.id || '') };
+    return { ok: false, msg: SUBMIT_ERR[j && j.error] || '받는 곳에서 오류가 났습니다. 잠시 뒤 다시 누르거나 ‘파일로 저장’해서 보내 주세요.' };
+  } catch (e) {
+    return { ok: false, msg: '보내지 못했습니다. 인터넷 연결을 확인하거나 ‘파일로 저장’해서 보내 주세요.' };
+  } finally { clearTimeout(t); }
+}
+
+/* ── AI 1차 검토: 약사가 판정한 뒤에만 보여 줄 참고 의견(빌드가 지금 내용과 맞는 것만 담는다). 현황에는 세지 않는다. ── */
+export function aiOpinion(R, scope, id) {
+  const m = R && R.ai && R.ai.items && R.ai.items[scope];
+  const a = m && Object.prototype.hasOwnProperty.call(m, id) ? m[id] : null;
+  return a && VSET.has(a.v) && typeof a.why === 'string' ? a : null;
+}
+
+/* ── 심사 기록(빌드가 계산해 담음): 항목의 상태 · 지난 의견 · 고친 답 · 토의 결론. 검토 약사는 ‘가·나·다’로만 나온다. ── */
+export const waysOf = (R) => (R && Array.isArray(R.ways) ? R.ways : []);
+export function peerOf(R, scope, id) {
+  const m = R && R.peer && R.peer[scope];
+  return m && Object.prototype.hasOwnProperty.call(m, id) ? m[id] : null;
+}
+export const STATE = { wait: '심사 대기', ing: '심사 중', revise: '수정 권장', discuss: '토의', fixed: '확정' };
+/** 약사가 지금 봐 줘야 하는 항목인가(토의 중이거나 고친 뒤 다시 심사 중). */
+export const needsAgain = (p) => !!p && (p.st === 'discuss' || (!!p.re && (p.st === 'wait' || p.st === 'ing')));
+
+/* ── 대화형 토의: 받을 곳이 있고 토의를 켠 판에서만. 글은 서버에 두고, AI 사회자는 서버가 부른다(이 화면에는 AI 키가 없다). ── */
+export const talkOn = () => submitOn() && SUBMIT.talk === true;
+const TALK_ERR = {
+  code: '참여 코드가 맞지 않습니다.', none: '이 항목의 토의방이 아직 열리지 않았습니다. 아래 ‘토의 답’에 적어 확인서로 내셔도 됩니다.', closed: '마친 토의입니다. 새 글은 쓸 수 없습니다.',
+  limit: '오늘 쓸 수 있는 횟수를 넘었습니다. ‘토의 답’에 적어 확인서로 내 주세요.', length: '글은 1자에서 1,000자까지 쓸 수 있습니다.',
+};
+const AI_ERR = { off: 'AI 사회자가 아직 켜지지 않았습니다.', busy: 'AI 사회자가 이미 답을 쓰고 있습니다. 잠시 뒤 새로 고침을 눌러 주세요.', limit: 'AI 사회자를 오늘 부를 수 있는 횟수를 다 썼습니다.', wait: '새 글이 올라오면 AI 사회자가 이어 갑니다.' };
+/** AI 사회자가 답하지 못할 때 대신 보여 주는 정해 둔 질문. 토의는 사람끼리 이어 간다. */
+export const TALK_BACKUP = ['어긋난다고 보신 기준은 몇 번이고, 근거가 되는 문장은 어디에 있습니까?', '다른 의견 가운데 동의하시는 부분은 무엇입니까?', '어떻게 고치면 기준이 모두 맞다고 보시겠습니까?'];
+async function post(path, body, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(`${SUBMIT.url}${path}`, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', apikey: SUBMIT.key }, body: JSON.stringify(body) });
+    return (await r.json().catch(() => null)) || {};
+  } catch (e) { return {}; } finally { clearTimeout(t); }
+}
+const talkRef = (code, it) => ({ p_code: clean(code, 40), p_item: it.id, p_h: it.h });
+export async function talkRead(code, it) {
+  const j = await post('/rest/v1/rpc/medterm_talk', talkRef(code, it), 20000);
+  return j.ok === true && Array.isArray(j.msgs) ? j : { err: TALK_ERR[j.error] || '토의를 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.' };
+}
+export async function talkSay(code, it, text) {
+  const j = await post('/rest/v1/rpc/medterm_talk_say', { ...talkRef(code, it), p_body: clean(text, 1000) }, 20000);
+  return j.ok === true ? { ok: true } : { err: TALK_ERR[j.error] || '글을 올리지 못했습니다. 쓰신 글은 그대로 있으니 잠시 뒤 다시 눌러 주세요.' };
+}
+export async function talkAi(code, it) {
+  const r = talkRef(code, it);
+  const j = await post('/functions/v1/medterm-talk', { code: r.p_code, item: r.p_item, h: r.p_h }, 90000);
+  return j.ok === true ? { ok: true } : { quiet: j.error === 'wait', err: AI_ERR[j.error] || 'AI 사회자가 답하지 못했습니다.' };
+}
+
 /* ── 불러오기: 이 앱이 내보낸 확인서(진행 상황) 글을 읽어 판정을 합친다. 확인서 동의(attested)는 가져오지 않는다(내보낼 때마다 다시 표시). ── */
 export function parseImport(text, R, avail) {
   if (typeof text !== 'string' || !text.trim()) return { err: '붙여 넣은 글이 없습니다.' };
@@ -194,13 +295,14 @@ export function parseImport(text, R, avail) {
     if (!ID_OK.test(id) || !cur.has(id)) { unknown++; continue; }
     if (!a || typeof a !== 'object' || !VSET.has(a.v)) { unknown++; continue; }
     if (a.h !== cur.get(id).h) { stale++; continue; }
-    answers[id] = { v: a.v, h: a.h, ...noteKept(a.v, a.m) };
+    const known = checksFor(R, o.scope, cur.get(id)).map(([k]) => k);
+    answers[id] = { v: a.v, h: a.h, ...codesKept(a.v, (Array.isArray(a.c) ? a.c : []).filter((k) => known.includes(k))), ...noteKept(a) };
   }
   const rv = o.reviewer && typeof o.reviewer === 'object' ? o.reviewer : {};
   return {
     scope: o.scope, answers, stale, unknown, count: Object.keys(answers).length,
     rev: { name: cut(rv.name, MAX.name), org: cut(rv.affiliation, MAX.org), pub: rv.public === true, lic: rv.license_claimed === true },
-    refs: Array.isArray(o.refs) ? o.refs.filter((k) => RSET.has(k)) : [], other: cut(o.refs_other, MAX.other),
+    refs: Array.isArray(o.refs) ? o.refs.filter((k) => RSET.has(k)) : [], ways: Array.isArray(o.ways) ? o.ways.filter((k) => waysOf(R).some(([w]) => w === k)) : [], other: cut(o.refs_other, MAX.other),
   };
 }
 
@@ -217,7 +319,7 @@ export function reviewSummary() {
   const pub = new Map(); const hid = new Set();
   rows.forEach((r) => (r.reviewers || []).forEach((p) => { if (p.name) pub.set(p.pid, p); else hid.add(p.pid); }));
   return {
-    rows, asof: R.asof || null, people: [...pub.values()], hidden: hid.size,
+    rows, need: R.need || 1, asof: R.asof || null, people: [...pub.values()], hidden: hid.size,
     any2: rows.some((r) => r.answered > 0), all2: rows.every((r) => r.stage2),
     any3: rows.some((r) => r.attested_confirmed > 0), all3: rows.every((r) => r.stage3),
   };

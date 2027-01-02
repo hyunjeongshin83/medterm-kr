@@ -75,7 +75,7 @@ function mergeDry(text, name, extra = []) {
     ck('데이터·한계 탭을 열면 그때 한 번 읽음', (await page.evaluate(() => window.__jp)).filter((n) => n === lazy.len).length === 1);
     const sec = sq(await page.locator('#about-pharmacist').innerText());
     ck('약사 검수 참여 카드(#about-pharmacist): 처음에는 접혀 있고 "검수에 참여하기" 단추가 있으며 흐름·개인정보 안내가 보임', (await page.locator('[data-review-work]').count()) === 0 && (await page.locator('[data-review-open]').innerText()).trim() === '검수에 참여하기'
-      && ['약사 검수 참여', '성분 한글명·국내 상품명 60개와 약사법 쉬운 풀이 53개', '서버로 아무것도 보내지 않습니다', 'MedIT가 약사 면허를 따로 확인한 뒤', '공개에 동의하신 경우에만', '면허번호와 연락처는 받지 않고'].every((t) => sec.includes(t)), sec.slice(0, 200));
+      && ['약사 검수 참여', '성분 한글명·국내 상품명 60개와 약사법 쉬운 풀이 53개', '서버로 아무것도 보내지 않습니다', 'MedIT가 약사 면허를 따로 확인한 뒤', '공개에 동의하신 경우에만', '면허번호와 연락처는 받지 않습니다'].every((t) => sec.includes(t)), sec.slice(0, 200));
     ck('검수 상태 절에 "약사이신가요? 검수에 참여하기" 안내 단추가 있고, 누르면 참여 카드가 펼쳐지며 그 카드에 초점이 감', await (async () => {
       await page.locator('[data-review-cta]').click(); await page.waitForSelector('[data-review-work]'); await page.waitForTimeout(150);
       return (await page.evaluate(() => document.activeElement && document.activeElement.id)) === 'about-pharmacist';
@@ -135,7 +135,7 @@ function mergeDry(text, name, extra = []) {
     const [a, b, c, d] = NAMES.slice(0, 4).map((i) => i.id);
     await page.check(`#rv-${a}-ok`); await page.check(`#rv-${b}-diff`); await page.fill(`#rv-${b}-m`, '브랜드 철자\n확인 필요'); await page.check(`#rv-${c}-unsure`); await page.fill(`#rv-${c}-m`, '약학정보원에서 못 찾음');
     await page.check(`#rv-${d}-diff`); await page.fill(`#rv-${d}-m`, '지울 메모'); await page.check(`#rv-${d}-ok`);
-    ck('판정 표시: 맞다 → 다르다(+메모) → 모르겠다(+메모), 다르다였다가 맞다로 바꾸면 메모 칸이 사라짐 · 진행 "판정 4/60 · 맞다 2 · 다르다 1 · 모르겠다 1"', (await progress(page)) === '판정 4/60 · 맞다 2 · 다르다 1 · 모르겠다 1' && (await page.locator(`#rv-${d}-m`).count()) === 0 && (await page.locator(`[data-review-item="${b}"]`).getAttribute('data-verdict')) === 'diff', await progress(page));
+    ck('판정 표시: 맞다 → 다르다(+메모) → 모르겠다(+메모), 다르다였다가 맞다로 바꾸면 적은 의견이 비고 기준 칸이 사라짐 · 진행 "판정 4/60 · 맞다 2 · 다르다 1 · 모르겠다 1"', (await progress(page)) === '판정 4/60 · 맞다 2 · 다르다 1 · 모르겠다 1' && (await page.locator(`#rv-${d}-m`).inputValue()) === '' && (await page.locator(`[data-review-item="${d}"] [aria-label="어긋난 기준"]`).count()) === 0 && (await page.locator(`[data-review-item="${b}"]`).getAttribute('data-verdict')) === 'diff', await progress(page));
     await page.getByRole('button', { name: '파일로 저장(.json)' }).click();
     ck('이름만 있고 면허 표시가 없으면 아직 내보내지 않음(면허 표시를 요구)', sq(await page.locator('[data-review-problems]').innerText()).includes('약사 면허를 가지고 있습니다’에 표시해 주세요') && !sq(await page.locator('[data-review-problems]').innerText()).includes('이름을 적어'));
     await page.check('#rv-lic');
@@ -148,7 +148,7 @@ function mergeDry(text, name, extra = []) {
     const keys = (o) => Object.keys(o).sort().join(',');
     ck('확인서 내용: 형식·범위·범위 해시·앱 판·작성일, 검수자(이름은 앞뒤 공백 정리 · 소속 · 공개 아님 · 면허 표시), 진행 상황 파일(attested false)', J.schema === 'medterm-kr-review/1' && J.scope === 'names' && J.scope_hash === BASE.scopes.names.hash && J.app === VERSION && /^\d{4}-\d{2}-\d{2}$/.test(J.created)
       && keys(J.reviewer) === 'affiliation,license_claimed,name,public' && J.reviewer.name === '홍길동' && J.reviewer.affiliation === '새봄약국' && J.reviewer.public === false && J.reviewer.license_claimed === true && J.attested === false && J.refs.length === 0 && J.refs_other === '', J);
-    ck('확인서 내용: 담긴 칸이 정해진 것뿐이고(면허번호·연락처 칸 없음), 판정 3개(4번째는 맞다로 바뀌어 메모 없음)가 항목 id·내용 표시(h)와 함께 들어 있음', keys(J) === 'answers,app,attested,created,refs,refs_other,reviewer,schema,scope,scope_hash'
+    ck('확인서 내용: 담긴 칸이 정해진 것뿐이고(면허번호·연락처 칸 없음), 판정 3개(4번째는 맞다로 바뀌어 메모 없음)가 항목 id·내용 표시(h)와 함께 들어 있음', keys(J) === 'answers,app,attested,created,refs,refs_other,reviewer,schema,scope,scope_hash,ways'
       && Object.keys(J.answers).length === 4 && J.answers[a].v === 'ok' && J.answers[a].h === NAMES[0].h && J.answers[b].v === 'diff' && J.answers[b].m === '브랜드 철자 확인 필요' && J.answers[c].v === 'unsure' && J.answers[c].m === '약학정보원에서 못 찾음' && J.answers[d].v === 'ok' && !('m' in J.answers[d]) && !('m' in J.answers[a]), J.answers);
     const m1 = mergeDry(saved, 'a.json');
     ck('운영자 병합 도구가 이 파일을 받아들임(--dry-run): 검수자 P1 · 판정 4개 · 진행 상황 파일 · 저장하지 않음', m1.code === 0 && m1.out.includes('P1') && m1.out.includes('판정 4개') && m1.out.includes('미동의(진행 상황)') && m1.out.includes('--dry-run'), m1);
@@ -158,13 +158,62 @@ function mergeDry(text, name, extra = []) {
     await page.getByRole('button', { name: '파일로 저장(.json)' }).click();
     ck('"기타" 참고 자료를 고르고 이름을 비워 두면 내보내지 않고 알림', sq(await page.locator('[data-review-problems]').innerText()).includes('참고한 자료의 이름'));
     await page.fill('#rv-other', '대한약사회 복약지도 안내서');
+    await page.getByRole('button', { name: '파일로 저장(.json)' }).click();
+    const code = BASE.checks[NAMES[1].k][0][0];
+    const pr = sq(await page.locator('[data-review-problems]').innerText());
+    ck('확인서는 검토 방법, ‘다르다’의 어긋난 기준과 참고 자료가 비면 내보내지 않고 몇 번인지 알림', ['검토 방법을 하나 이상', `${NAMES[1].no}번: ‘다르다’는 어긋난 기준을 하나 이상`, `${NAMES[1].no}번: ‘다르다’는 참고한 자료를`].every((t) => pr.includes(t)) && !pr.includes('고칠 말과 까닭'), pr);
+    await page.check('#rv-way-W1'); await page.check(`#rv-${b}-c-${code}`); await page.fill(`#rv-${b}-s`, '의약품안전나라 허가사항'); await page.fill(`#rv-${b}-w`, '품목마다 비교');
     await page.getByRole('button', { name: '파일로 저장(.json)' }).click(); await page.waitForTimeout(150);
     const J2 = await exportJson(page);
-    ck('확인서 동의(attested true) · 공개 동의(public true) · 참고 자료 종류(health.kr·book·other)와 기타 이름이 파일에 들어감', J2.attested === true && J2.reviewer.public === true && JSON.stringify(J2.refs) === '["health.kr","book","other"]' && J2.refs_other === '대한약사회 복약지도 안내서', J2);
+    ck('확인서 동의(attested true) · 공개 동의(public true) · 참고 자료 종류(health.kr·book·other)와 기타 이름이 파일에 들어감', J2.attested === true && J2.reviewer.public === true && JSON.stringify(J2.refs) === '["health.kr","book","other"]' && J2.refs_other === '대한약사회 복약지도 안내서' && JSON.stringify(J2.answers[b].c) === JSON.stringify([code]) && J2.answers[b].s === '의약품안전나라 허가사항' && J2.answers[b].w === '품목마다 비교' && JSON.stringify(J2.ways) === '["W1"]' && !('c' in J2.answers[a]), J2);
+    ck('판정 기준: 화면에 적힌 기준이 자료의 기준과 같음(성분·상품명)', await (async () => { const t = sq(await page.locator('[data-review-rule]').innerText()); return [...BASE.checks.ing, ...BASE.checks.brand].every(([k, s]) => t.includes(`${k} ${s}`)); })());
     const m2 = mergeDry(JSON.stringify(J2), 'b.json');
     ck('병합 도구가 확인서(attested)도 받아들임: 확인서 동의 · 검수자 공개 동의 예', m2.code === 0 && m2.out.includes('확인서 동의') && m2.out.includes('공개 동의 예') && m2.out.includes('홍길동 / 새봄약국'), m2.out.slice(0, 300));
     ck('확인서 글 상자를 보이면서 상태 알림(role=status)이 같은 자리에 있음', (await page.locator('[data-review-msg]').getAttribute('role')) === 'status' && (await page.locator('#rv-export').getAttribute('readonly')) !== null);
     noErr('판정·내보내기', page); await ctx.close();
+  }
+
+  /* ───── 3-2. AI 1차 검토(참고 의견) · 공유로 보내기 · 바로 제출하기 ───── */
+  {
+    const { ctx, page } = await open(browser, 390, 844, { hash: 'review', mobile: true, touch: true });
+    await page.waitForSelector('[data-review-work]');
+    const AI = BASE.ai.items.names; const same = NAMES.find((i) => AI[i.id].v === 'ok').id; const odd = NAMES.find((i) => AI[i.id].v !== 'ok').id;
+    ck('AI 의견: 약사가 판정하기 전에는 하나도 보이지 않음(먼저 보고 끌려가지 않게)', (await page.locator('[data-review-ai]').count()) === 0);
+    await page.check(`#rv-${same}-ok`); await page.check(`#rv-${odd}-ok`);
+    const s1 = sq(await page.locator(`[data-review-item="${same}"] [data-review-ai]`).innerText()); const s2 = sq(await page.locator(`[data-review-item="${odd}"] [data-review-ai]`).innerText());
+    ck('AI 의견: 판정한 항목 둘에만 나오고, 판정이 다르면 다르다고 알림', (await page.locator('[data-review-ai]').count()) === 2 && s1.includes(AI[same].why.slice(0, 15)) && !s1.includes('판정과 다릅니다') && s2.includes('약사님 판정과 다릅니다'), { s1, s2 });
+    await page.getByRole('button', { name: /^AI와 다른 것만/ }).click();
+    ck('"AI와 다른 것만": 다르게 판정한 한 항목만 남음', (await page.locator('[data-review-item]').count()) === 1 && JSON.stringify(await overflow(page)) === '{"doc":0,"center":0}');
+    ck('받을 곳을 정하지 않은 판에는 "바로 제출하기"가 없음', (await page.getByRole('button', { name: '바로 제출하기' }).count()) === 0);
+    noErr('AI 의견', page); await ctx.close();
+  }
+
+  /* ───── 3-3. 심사 기록: 재심 · 토의 · 확정(빌드가 담은 값을 바꿔 넣어 봄) ───── */
+  for (const [w, h, scheme] of [[320, 700, 'light'], [1280, 900, 'dark']]) {
+    const [x, y, z] = LAW.slice(0, 3).map((i) => i.id); const r = JSON.parse(JSON.stringify(BASE));
+    r.peer.law = {
+      [x]: { st: 'wait', ok: 0, diff: 0, unsure: 0, round: 2, op: [{ by: '가', v: 'diff', old: 1, c: ['L3'], s: '약사법 제2조', m: '단서가 빠짐' }], re: { date: '2027-01-02', text: '단서를 넣었습니다', before: '옛 글' } },
+      [y]: { st: 'discuss', ok: 1, diff: 1, unsure: 0, round: 1, op: [{ by: '가', v: 'diff', c: ['L2'], s: '약사법 제2조', w: '원문 비교', m: '의무가 아님' }, { by: '나', v: 'ok', m: '원문과 같음' }] },
+      [z]: { st: 'fixed', ok: 2, diff: 1, unsure: 0, round: 1, dec: { date: '2027-01-02', v: 'ok', why: '원문의 단서가 풀이에 있음' } },
+    };
+    const { ctx, page } = await open(browser, w, h, { hash: 'review', scheme, review: r, mobile: w < 400, touch: w < 400 });
+    await page.waitForSelector('[data-review-work]');
+    await page.getByRole('button', { name: /^약사법 쉬운 풀이/ }).click();
+    const card = (id) => page.locator(`[data-review-item="${id}"]`);
+    const [tx, ty, tz] = [sq(await card(x).innerText()), sq(await card(y).innerText()), sq(await card(z).innerText())];
+    ck(`재심(${w}): 2차 표시 · 고친 답 · 고치기 전 글 · 지난 의견이 판정 전에 보임`, ['재심 (2차)', '단서를 넣었습니다', '고치기 전: 옛 글', '검토 약사 가 (앞선 판정): 다르다'].every((t) => tx.includes(t)), tx);
+    ck(`토의(${w}): 갈린 의견이 근거·방법과 함께 나란히 나오고, 받을 곳이 없는 판에는 대화형 토의가 없음`, (await card(y).locator('[data-review-peer]').count()) === 2 && ['약사법 제2조', '원문 비교', '의무가 아님', '원문과 같음'].every((t) => ty.includes(t)) && (await page.locator('[data-review-talk]').count()) === 0, ty);
+    ck(`확정(${w}): 토의 후 확정과 까닭이 나오고, 다른 약사의 의견은 판정하기 전이라 보이지 않음`, tz.includes('토의 후 확정') && tz.includes('원문의 단서가 풀이에 있음') && (await card(z).locator('[data-review-ops]').count()) === 0, tz);
+    await page.getByRole('button', { name: /^재심·토의/ }).click();
+    ck(`재심·토의만 보기(${w}): 두 항목만 남고 가로 넘침이 없음`, (await page.locator('[data-review-item]').count()) === 2 && JSON.stringify(await overflow(page)) === '{"doc":0,"center":0}', await overflow(page));
+    await page.check(`#rv-${y}-ok`); await page.fill('#rv-name', '김약사'); await page.check('#rv-lic'); await page.check('#rv-att'); await page.check('#rv-ref-law'); await page.check('#rv-way-W1');
+    await page.getByRole('button', { name: '파일로 저장(.json)' }).click();
+    ck(`토의 항목(${w}): 다른 의견에 대한 답을 적어야 확인서가 됨`, sq(await page.locator('[data-review-problems]').innerText()).includes('토의 중인 항목은 다른 의견에 대한 답을'));
+    await page.fill(`#rv-${y}-d`, '근거를 보고 받아들입니다'); await page.getByRole('button', { name: '파일로 저장(.json)' }).click(); await page.waitForTimeout(120);
+    ck(`토의 항목(${w}): 답이 확인서에 담김`, (await exportJson(page)).answers[y].d === '근거를 보고 받아들입니다');
+    await page.addScriptTag({ content: AXE }); const viol = await page.evaluate(axeFn);
+    ck(`접근성(${w}, ${scheme}): 재심·토의 화면에 위반이 없음`, (Array.isArray(viol) ? viol : viol.violations || []).length === 0, viol);
+    noErr(`심사 기록 ${w}`, page); await ctx.close();
   }
 
   /* ───── 4. 약사법 범위 · 키보드 · 다음 항목 · 목록 보기 ───── */
@@ -196,8 +245,8 @@ function mergeDry(text, name, extra = []) {
     await page.getByRole('button', { name: /^전체/ }).click(); await page.waitForTimeout(100);
     ck('"전체" 보기로 돌아오면 60개', (await page.locator('[data-review-item]').count()) === 60);
     // 글자 수 제한
-    await page.fill('#rv-name', 'ㄱ'.repeat(60)); await page.fill(`#rv-${a}-m`, 'ㅏ'.repeat(260));
-    ck('입력 한도: 이름 40자 · 메모 200자에서 더 들어가지 않음', (await page.locator('#rv-name').inputValue()).length === 40 && (await page.locator(`#rv-${a}-m`).inputValue()).length === 200);
+    await page.fill('#rv-name', 'ㄱ'.repeat(60)); await page.fill(`#rv-${a}-m`, 'ㅏ'.repeat(360));
+    ck('입력 한도: 이름 40자 · 의견 300자에서 더 들어가지 않음', (await page.locator('#rv-name').inputValue()).length === 40 && (await page.locator(`#rv-${a}-m`).inputValue()).length === 300);
     noErr('약사법·키보드', page); await ctx.close();
   }
 
@@ -238,7 +287,7 @@ function mergeDry(text, name, extra = []) {
       return t.includes('이어서 판정하기') && (await page.inputValue('#rv-name')) === '보관약사' && (await page.inputValue('#rv-org')) === '보관약국' && (await page.isChecked('#rv-lic')) && !(await page.isChecked('#rv-att')) && (await progress(page)).startsWith('판정 2/60') && (await page.inputValue(`#rv-${b}-m`)) === '보관되는 메모';
     })());
     await page.getByRole('button', { name: '이 기기에서 모두 지우기' }).click();
-    ck('지우기는 두 단계: 먼저 "지울까요?" 확인이 나오고 취소하면 그대로', (await page.getByText('이름·판정·메모가 모두 지워집니다. 지울까요?').count()) === 1 && await (async () => { await page.getByRole('button', { name: '취소' }).click(); return (await progress(page)).startsWith('판정 2/60'); })());
+    ck('지우기는 두 단계: 먼저 "지울까요?" 확인이 나오고 취소하면 그대로', (await page.getByText('이름·판정·의견이 모두 지워집니다. 지울까요?').count()) === 1 && await (async () => { await page.getByRole('button', { name: '취소' }).click(); return (await progress(page)).startsWith('판정 2/60'); })());
     await page.getByRole('button', { name: '이 기기에서 모두 지우기' }).click(); await page.getByRole('button', { name: '지우기', exact: true }).click(); await page.waitForTimeout(100);
     ck('"지우기"를 누르면 이름·판정·메모가 비워지고 보관 항목도 사라짐', (await page.inputValue('#rv-name')) === '' && !(await page.isChecked('#rv-lic')) && (await progress(page)).startsWith('판정 0/60') && (await page.evaluate((k) => localStorage.getItem(k), STORE_KEY)) === null);
     noErr('보관·지우기', page); await ctx.close();
@@ -371,7 +420,7 @@ function mergeDry(text, name, extra = []) {
       await page.waitForSelector('[data-review-work]');
       await page.fill('#rv-name', '접근성약사'); await page.fill('#rv-org', '가나다약국'); await page.check('#rv-lic'); await page.check('#rv-att'); await page.check('#rv-ref-other'); await page.fill('#rv-other', '기타 자료');
       const [a, b, c] = NAMES.slice(0, 3).map((i) => i.id);
-      await page.check(`#rv-${a}-ok`); await page.check(`#rv-${b}-diff`); await page.fill(`#rv-${b}-m`, '메모'); await page.check(`#rv-${c}-unsure`);
+      await page.check(`#rv-${a}-ok`); await page.check(`#rv-${b}-diff`); await page.fill(`#rv-${b}-m`, '메모'); await page.check(`#rv-${b}-c-${BASE.checks[NAMES[1].k][0][0]}`); await page.check(`#rv-${c}-unsure`); await page.fill(`#rv-${c}-m`, '허가 정보 확인 필요'); await page.fill(`#rv-${b}-s`, '허가사항'); await page.check('#rv-way-W1');
       await page.getByRole('button', { name: '복사하기' }).click(); await page.waitForTimeout(300);
       await page.locator('[data-review-import] summary').click();
       await page.addScriptTag({ content: AXE });

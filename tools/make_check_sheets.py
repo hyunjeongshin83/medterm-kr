@@ -20,8 +20,8 @@ HEAD_NAMES = ['번호', '구분', '성분(영문)', '성분 한글명(사전)', 
               '약학정보원에서 확인한 표기(약사 기입)', '판정(O=같음 / X=다르거나 없음 / ?=모름)', '메모', '확인자', '확인일']
 
 
-def head_law(eff):
-    return ['번호', '구분', '조문', '용어', '원문 발췌(법제처 출력본)', f'원문 발췌({eff} 시행 예정판)', '쉬운 풀이(초안)', '시행 상태',
+def head_law():
+    return ['번호', '구분', '조문', '용어', '원문 발췌(법제처 현행본)', '원문 발췌(시행 예정 개정)', '쉬운 풀이(초안)', '시행 상태',
             '판정(O=적정 / X=수정 필요 / ?=모름)', '수정 제안(약사 기입)', '확인자', '확인일']
 
 
@@ -52,10 +52,9 @@ def art_key(a):
 def law_rows(law):
     meta = law['meta']
     groups = {g['id']: g['label'] for g in meta['groups']}
-    eff = meta.get('upcoming_effective', '')
-    state = {'cur': '현행', 'chg': f'현행 + 개정 예정({eff})', 'new': f'시행 예정({eff})'}
+    state = lambda e: {'cur': '현행', 'chg': f"현행 + 개정 예정({e.get('eff', '')})", 'new': f"시행 예정({e.get('eff', '')})"}.get(e['st'], e['st'])
     es = sorted(law['e'], key=lambda e: art_key(e['a']))
-    return [[i, groups.get(e['g'], e['g']), e['a'], e['t'], e.get('ex', ''), e.get('exn', ''), e['pl'], state.get(e['st'], e['st']), '', '', '', ''] for i, e in enumerate(es, 1)]
+    return [[i, groups.get(e['g'], e['g']), e['a'], e['t'], e.get('ex', ''), e.get('exn', ''), e['pl'], state(e), '', '', '', ''] for i, e in enumerate(es, 1)]
 
 
 def to_bytes(head, rows):
@@ -70,7 +69,7 @@ def build(root=ROOT):
     """{파일 이름: 바이트} — 지금 자료로 만든 두 시트."""
     core = load(os.path.join(root, 'data', 'medterm.json'))
     law = load(os.path.join(root, 'data', 'medterm_law.json'))
-    return {NAME_NAMES: to_bytes(HEAD_NAMES, names_rows(core)), NAME_LAW: to_bytes(head_law(law['meta'].get('upcoming_effective', '')), law_rows(law))}
+    return {NAME_NAMES: to_bytes(HEAD_NAMES, names_rows(core)), NAME_LAW: to_bytes(head_law(), law_rows(law))}
 
 
 def main(argv=None):

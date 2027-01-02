@@ -64,7 +64,7 @@ function LawCard({ e, onPick, onJump }) {
         <div className="pb-2">
           {e.ex && <Quote label={e.exn ? '현행' : null} text={e.ex} />}
           {e.exn && <Quote label={upcomingQuote} text={e.exn} />}
-          <p className="mt-2 text-caption text-mut">국가법령정보센터(법제처) 약사법 출력본에서 옮긴 발췌입니다. ‘…’는 중간 생략이며, 법령 전문과 시행령·시행규칙은 직접 확인해 주세요.</p>
+          <p className="mt-2 text-caption text-mut">국가법령정보센터(법제처) 약사법 현행본(시행 2026-12-23)에서 옮긴 발췌입니다. ‘…’는 중간 생략이며, 법령 전문과 시행령·시행규칙은 직접 확인해 주세요.</p>
         </div>
       </details>
       {(rel.length > 0 || e.go) && (
@@ -118,6 +118,7 @@ export function LawTab({ onJump }) {
   const [limit, setLimit] = useState(PAGE);
   useEffect(() => { setLimit(PAGE); }, [q, group, upc]);
   const M = layers.lawMeta; const C = M.counts;
+  const dates = (M.upcoming_dates || [M.upcoming_effective]).filter(Boolean).join(' · ');
   const groups = layers.lawGroups();
   const list = useMemo(() => layers.searchLaw({ q, group, upcoming: upc }), [q, group, upc]);
   const shown = list.slice(0, limit);
@@ -135,11 +136,11 @@ export function LawTab({ onJump }) {
           약사법 본문에서 뽑은 정의 용어 {nf(C.def)}개 · 조직·위원회 {nf(C.org)}개 · 약국·조제 업무 {nf(C.duty)}개 · 제도·정보시스템 {nf(C.sys)}개. 법령 원문(짧은 발췌)과 쉬운 풀이(초안)를 나누어 보여 드립니다.
         </p>
         <p className="mt-1 text-small text-mut">
-          쉬운 풀이는 약사 검수 전 초안이며 법률 자문이 아닙니다. 기준은 국가법령정보센터(법제처) 약사법 출력본({M.source.print.match(/출력일 [\d-]+/)?.[0] || '출력일 미상'})입니다.
-          {M.pl_checked ? ` ${M.pl_checked}.` : ''} 출력본에는 시행일이 서로 다른 규정이 함께 실려 있어 항목마다 시행 상태를 적었고, {M.upcoming_effective} 시행 예정 항목은 {nf(C.upcoming)}건입니다.
+          쉬운 풀이는 약사 검수 전 초안이며 법률 자문이 아닙니다. 기준은 국가법령정보센터(법제처) 약사법 {M.source.print}입니다.
+          {M.pl_checked ? ` ${M.pl_checked}.` : ''} 항목마다 시행 상태를 적었고, 앞으로 바뀌는 항목은 {nf(C.upcoming)}건({dates} 시행)입니다.
         </p>
         <p className="mt-1 text-small text-mut">
-          {M.source.latest_seen ? `${M.source.latest_seen}. ` : ''}법제처 현행본과의 대조는 아직 하지 않았습니다.
+          {M.source.latest_seen ? `${M.source.latest_seen}. ` : ''}그 뒤에 공포된 개정은 들어 있지 않을 수 있으니 실제 업무에는 법령을 직접 확인해 주세요.
         </p>
       </section>
 
@@ -167,14 +168,14 @@ export function LawTab({ onJump }) {
       </div>
       <div className="mb-3">
         <label className="flex min-h-11 items-center gap-2 text-small text-ink">
-          <input type="checkbox" checked={upc} onChange={(e) => setUpc(e.target.checked)} className="h-5 w-5 flex-none" /> {M.upcoming_effective} 시행 예정·개정 예정 항목만 ({nf(C.upcoming)})
+          <input type="checkbox" checked={upc} onChange={(e) => setUpc(e.target.checked)} className="h-5 w-5 flex-none" /> 시행 예정·개정 예정 항목만 ({nf(C.upcoming)})
         </label>
       </div>
 
       {council && (
         <div id="law-council-note" className="mb-3 rounded-xl border border-line bg-surface px-3 py-2 text-small text-mut">
           <p>
-            약사법 본문에는 ‘약사협의회’라는 말이 없습니다(검색 0건). ‘협의회’가 붙은 법정 기구는 <b className="text-ink">국가필수의약품 안정공급 협의회(제83조의5, {M.upcoming_effective} 시행 예정)</b> 하나이며, 약사 단체가 아니라 식품의약품안전처에 두는 정부 협의체입니다. 약사 단체와 약사가 참여하는 구조는 아래 항목에서 볼 수 있습니다.
+            약사법 본문에는 ‘약사협의회’라는 말이 없습니다(2026-02-07 출력본 전문 검색 0건). ‘협의회’가 붙은 법정 기구는 <b className="text-ink">국가필수의약품 안정공급 협의회(제83조의5)</b> 하나이며, 약사 단체가 아니라 식품의약품안전처에 두는 정부 협의체입니다. 약사 단체와 약사가 참여하는 구조는 아래 항목에서 볼 수 있습니다.
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {COUNCIL_PICKS.map((id) => layers.lawEntry(id)).filter(Boolean).map((r) => (
@@ -202,7 +203,7 @@ export function LawTab({ onJump }) {
         </section>
       )}
       <p className="mt-6 text-small text-mut">
-        출처: <ExtLink href={M.source.url}>국가법령정보센터(법제처)</ExtLink> 약사법. 시행령·시행규칙, 시행 예정 개정의 최종 확인, 약사 검수는 아직 하지 않았습니다. 자세한 한계는 ‘데이터·한계’ 탭에 있습니다.
+        출처: <ExtLink href={M.source.url}>국가법령정보센터(법제처)</ExtLink> 약사법. 시행령·시행규칙 수록과 약사 검수는 아직 하지 않았습니다. 자세한 한계는 ‘데이터·한계’ 탭에 있습니다.
       </p>
     </>
   );

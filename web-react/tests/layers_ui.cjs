@@ -370,7 +370,7 @@ const setQ = async (page, sel, v) => { await page.fill(sel, v); await page.waitF
     const total = await calc(page, (L) => L.searchLaw({}).length);
     const head = await page.locator('#law-title').locator('xpath=..').innerText();
     ck('약무·제도 머리글: 정의 용어·조직·위원회·약국과 조제 업무·제도 개수가 자료와 같음', [C.def, C.org, C.duty, C.sys].every((n) => head.includes(nf(n))), head.slice(0, 200));
-    ck('약무·제도 머리글: "약사 검수 전 초안 · 법률 자문이 아님 · 법제처 현행본 대조는 아직 하지 않음"을 알림', head.includes('약사 검수 전 초안') && head.includes('법률 자문이 아닙니다') && head.includes('대조는 아직 하지 않았습니다'), head);
+    ck('약무·제도 머리글: "약사 검수 전 초안 · 법률 자문이 아님 · 기준으로 삼은 현행본(법률 제21963호)"을 알림', head.includes('약사 검수 전 초안') && head.includes('법률 자문이 아닙니다') && head.includes('제21963호'), head);
     ck('약무·제도 목록: 제목에 전체 항목 수 · 처음 20건만 + "더 보기"', total === C.entries && (await lawCount(page)) === total && (await cards(page).count()) === 20 && (await page.getByRole('button', { name: /^더 보기/ }).count()) === 1, { total, entries: C.entries });
     await page.getByRole('button', { name: /^더 보기/ }).click(); await page.waitForTimeout(100);
     ck('약무·제도 "더 보기"를 누르면 20건이 더 보임', (await cards(page).count()) === 40);
@@ -416,15 +416,15 @@ const setQ = async (page, sel, v) => { await page.fill(sel, v); await page.waitF
     const upc = page.getByLabel(/시행 예정·개정 예정 항목만/);
     await upc.check(); await page.waitForTimeout(100);
     const upTxt = await cards(page).allInnerTexts();
-    ck(`약무·제도 "${M.upcoming_effective} 시행 예정·개정 예정 항목만": ${C.upcoming}건이고 카드마다 시행일이 적혀 있음`, (await lawCount(page)) === C.upcoming && upTxt.length === C.upcoming && upTxt.every((t) => t.includes(M.upcoming_effective)), { n: upTxt.length });
+    ck(`약무·제도 "시행 예정·개정 예정 항목만": ${C.upcoming}건이고 카드마다 시행일이 적혀 있음`, (await lawCount(page)) === C.upcoming && upTxt.length === C.upcoming && upTxt.every((t) => M.upcoming_dates.some((d) => t.includes(d))), { n: upTxt.length });
 
-    // 개정 항목(국가필수의약품): 현행 발췌와 시행 예정판 발췌가 함께
-    await lawQ(page, '국가필수의약품');
-    const card = cards(page).filter({ has: page.locator('b', { hasText: /^국가필수의약품$/ }) }).first();
+    // 개정 예정 항목(의약품정보의 확인): 현행 발췌와 시행 예정판 발췌가 함께
+    await lawQ(page, '제23조의2');
+    const card = cards(page).filter({ has: page.locator('b', { hasText: /^의약품정보의 확인/ }) }).first();
     await card.locator('summary').click(); await page.waitForTimeout(100);
     const qt = await card.innerText();
-    ck('약무·제도 개정 항목(국가필수의약품): 원문 발췌에 "현행"과 시행 예정(또는 시행)판이 함께 나오고 인용 블록이 둘', qt.includes('현행') && (qt.includes(`${M.upcoming_effective} 시행 예정판`) || qt.includes(`${M.upcoming_effective} 시행판`)) && (await card.locator('blockquote').count()) === 2, qt.slice(0, 400));
-    ck('약무·제도 원문 발췌: 출처(국가법령정보센터 출력본)와 "…는 중간 생략" 설명', qt.includes('국가법령정보센터') && qt.includes('중간 생략'));
+    ck('약무·제도 개정 예정 항목(의약품정보의 확인): 원문 발췌에 "현행"과 시행 예정(또는 시행)판이 함께 나오고 인용 블록이 둘', qt.includes('현행') && M.upcoming_dates.some((d) => qt.includes(`${d} 시행 예정판`) || qt.includes(`${d} 시행판`)) && (await card.locator('blockquote').count()) === 2, qt.slice(0, 400));
+    ck('약무·제도 원문 발췌: 출처(국가법령정보센터 현행본)와 "…는 중간 생략" 설명', qt.includes('국가법령정보센터') && qt.includes('중간 생략'));
     await upc.uncheck(); await page.waitForTimeout(100);
 
     // ‘협의회’ 안내
@@ -462,9 +462,9 @@ const setQ = async (page, sel, v) => { await page.fill(sel, v); await page.waitF
     await tabTo(page, '데이터·한계');
     const law = await page.locator('#about-law').innerText().catch(() => '');
     ck('데이터·한계: 약사법 절(#about-law)에 항목 수·시행 예정 개수·"원문 발췌 대조"·한계가 있음', law.includes(nf(C.entries)) && law.includes(String(C.upcoming)) && law.includes('원문 발췌') && law.includes('약사협의회'), law.slice(0, 300));
-    ck('데이터·한계: 약사법 절에 "쉬운 풀이 대조"(53개, 약사의 검수가 아님)와 출력본보다 나중 현행 표시(법률 제21525호) 한계가 있음', law.includes('쉬운 풀이 대조') && law.includes('약사의 검수가 아님') && law.includes('제21525호') && law.includes('2026-02-12'), law.slice(0, 200));
+    ck('데이터·한계: 약사법 절에 "쉬운 풀이 대조"(53개, 약사의 검수가 아님)와 기준 현행본(법률 제21963호)·시행 예정일이 있음', law.includes('쉬운 풀이 대조') && law.includes('약사의 검수가 아님') && law.includes('제21963호') && M.upcoming_dates.every((d) => law.includes(d)), law.slice(0, 200));
     const rev = await page.locator('#about-review').innerText().catch(() => '');
-    ck('데이터·한계: "검수 상태" 절(#about-review)에 대조한 범위(성분 32·상품명 28·풀이 53)와 "약사 자격자의 검수는 받지 않았습니다"·현행 시행본 미대조가 있음', ['검수 상태', '핵심 성분 한글명 32개', '핵심 국내 상품명 28개', '약사법 쉬운 풀이 53개', '쿠파린', '약사 자격자의 검수는 받지 않았습니다', '제21525호'].every((t) => rev.includes(t)), rev.slice(0, 300));
+    ck('데이터·한계: "검수 상태" 절(#about-review)에 대조한 범위(성분 32·상품명 28·풀이 53)와 "약사 자격자의 검수는 받지 않았습니다"가 있음', ['검수 상태', '핵심 성분 한글명 32개', '핵심 국내 상품명 28개', '약사법 쉬운 풀이 53개', '쿠파린', '약사 자격자의 검수는 받지 않았습니다'].every((t) => rev.includes(t)), rev.slice(0, 300));
     const stg = await page.locator('#about-review [data-review-stages] > li').allInnerTexts();
     ck('데이터·한계 "검수 상태": 3단계(1 자료 대조 · 2 약사 확인 · 3 약사 검수 완료)가 차례로 있고 1단계만 "했음", 나머지는 "아직"', stg.length === 3 && stg[0].startsWith('1단계') && stg[0].includes('했음') && stg[0].includes('약학정보원 대조는 아직입니다') && stg[1].startsWith('2단계') && stg[1].includes('아직') && stg[2].startsWith('3단계') && stg[2].includes('아직') && stg[2].includes('약사 검수 전 초안'), stg);
     ck('데이터·한계 "검수 상태": 약학정보원·약학정보 책과의 대조는 하지 않았고 검토 시트(60행·53행)를 만들어 두었다는 안내', rev.includes('약학정보원(health.kr)·약학정보 책과의 대조는 하지 않았습니다') && rev.includes('성분 한글명·상품명 60행') && rev.includes('약사법 쉬운 풀이 53행'), rev.slice(-500));
