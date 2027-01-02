@@ -210,13 +210,17 @@ function staticChecks() {
       const sctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: m, hasTouch: m, serviceWorkers: 'block' });
       const sp = await sctx.newPage(); let go; const hold = new Promise((r) => { go = r; });
       await sctx.route(/assets\/app\./, async (r) => { await hold; await r.continue(); });
-      await sp.goto(ORIGIN + '/', { waitUntil: 'commit' }); await sp.waitForSelector('[data-shell] h2'); await sp.evaluate(() => document.fonts.ready);
+      await sp.goto(ORIGIN + '/', { waitUntil: 'commit' }); await sp.waitForSelector('[data-shell] h2');
+      // 글꼴은 화면이 뜬 뒤에 켜진다. 자리를 견주려고 여기서는 먼저 켜고 받는다(document.fonts.ready 는 코드 파일을 붙잡고 있는 동안 끝나지 않는다).
+      await sp.waitForSelector('#fonts', { state: 'attached' });
+      const late = await sp.evaluate(async () => { const f = document.getElementById('fonts'); const was = f.media; f.media = 'all'; await Promise.all([...document.fonts].map((x) => x.load())); return was; });
       const look = (root, t) => sp.evaluate(([q, id]) => { const e = document.querySelector(q); const r = document.getElementById(id).closest('section').getBoundingClientRect(); const tx = (x) => x.replace(/\s+/g, ' ').trim(); return { h2: tx(document.getElementById(id).textContent), sub: tx(document.getElementById(id).nextElementSibling.textContent), note: tx(e.querySelector('[role="note"]').textContent), h1: tx(e.querySelector('h1').textContent), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }; }, [root, t]);
       const a = await look('[data-shell]', 'shell-title');
       const wait = await sp.locator('[data-shell] [role="status"]').innerText();
       go(); await sp.waitForSelector('#hero-title'); await sp.waitForTimeout(300);
       const b = await look('#root', 'hero-title');
-      ck(`먼저 보이는 첫 화면(${w}): 불러오는 중이라고 알리고, 코드가 뜨면 진짜 화면으로 바뀌며 글이 같고 자리가 2px 안에서 같음`, wait.includes('불러오는 중') && (await sp.locator('[data-shell]').count()) === 0 && ['h1', 'h2', 'sub', 'note'].every((k) => a[k] === b[k]) && ['x', 'y', 'w'].every((k) => Math.abs(a[k] - b[k]) <= 2), { a, b });
+      const fam = await sp.evaluate(async () => { await document.fonts.ready; return document.getElementById('fonts').media; });
+      ck(`먼저 보이는 첫 화면(${w}): 불러오는 중이라고 알리고, 코드가 뜨면 진짜 화면으로 바뀌며 글이 같고 자리가 2px 안에서 같음`, late === 'print' && wait.includes('불러오는 중') && (await sp.locator('[data-shell]').count()) === 0 && ['h1', 'h2', 'sub', 'note'].every((k) => a[k] === b[k]) && ['x', 'y', 'w'].every((k) => Math.abs(a[k] - b[k]) <= 2) && fam === 'all', { a, b });
       await sctx.close();
     }
     /* 큰 자료를 못 받았을 때: 알려 주고 다시 시도하면 열린다 */
