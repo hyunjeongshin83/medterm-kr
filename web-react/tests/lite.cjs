@@ -49,7 +49,7 @@ async function open(browser, file, w, h, o = {}) {
   page.errs = []; page.failedUrls = failed;
   page.on('pageerror', (e) => page.errs.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) page.errs.push(m.type() + ': ' + m.text()); });
-  await page.goto('file://' + path.join(DIST, file)); await page.waitForSelector(o.wait || '#root > *', { timeout: 20000 }); await page.waitForTimeout(300);
+  await page.goto('file://' + path.join(DIST, file) + (o.hash ? '#' + o.hash : '')); await page.waitForSelector(o.wait || '#root > *', { timeout: 20000 }); await page.waitForTimeout(300);
   return { ctx, page };
 }
 const tabTo = async (page, name) => { await page.getByRole('tab', { name, exact: true }).click(); await page.waitForTimeout(250); };

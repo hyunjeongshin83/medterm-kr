@@ -38,9 +38,11 @@ jobs:
         working-directory: web-react
         run: MEDTERM_DIST="$PWD/../_lite/dist" node tests/lite.cjs
       - name: 사진 찍기
+        if: ${{ !cancelled() }}
         working-directory: web-react
         run: node tools/home_shots.cjs http://localhost:8801/ http://localhost:8802/ ../_shots
       - name: 점수
+        if: ${{ !cancelled() }}
         working-directory: _qa
         run: |
           for v in old:8801 new:8802; do n=${v%%:*}; p=${v##*:}
