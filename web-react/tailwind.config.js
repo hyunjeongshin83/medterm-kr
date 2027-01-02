@@ -17,7 +17,7 @@ const L = tokens.layout;
 
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./src/**/*.{js,jsx}'],
+  content: ['./src/**/*.{js,jsx}', './pwa/shell.html'],
   theme: {
     // 큰 화면 → 작은 화면 순서로 선언해야 max-width 규칙이 올바른 순서로 만들어집니다.
     screens: {

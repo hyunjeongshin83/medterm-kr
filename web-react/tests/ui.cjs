@@ -422,7 +422,7 @@ const overflow = (page) => page.evaluate(() => {
     ck('색: 라이트 바탕·본문 글씨색이 토큰(bg·ink)', st.bodyBg === rgb('bg') && st.bodyInk === rgb('ink'), { bg: st.bodyBg, ink: st.bodyInk });
     ck('색: 켜진 탭은 브랜드 글씨(pri) + 옅은 틸 바탕(pri-soft) + 굵게 700', st.selColor === rgb('pri') && st.selBg === rgb('pri-soft') && st.selWeight === '700', { color: st.selColor, bg: st.selBg, w: st.selWeight });
     ck('모양: 카드는 흰 바탕(surface) · 모서리 20px(메디노트 --r-lg)', st.card.bg === rgb('surface') && st.card.r === '20px', st.card);
-    ck('모양: 검색 히어로는 옅은 틸 바탕(pri-soft) · 모서리 20px', st.hero.bg === rgb('pri-soft') && st.hero.r === '20px', st.hero);
+    ck('모양: 첫 화면 띠는 홈페이지와 같은 짙은 남색(hero) · 모서리 20px', st.hero.bg === rgb('hero') && st.hero.r === '20px', st.hero);
     ck('크기: 본문 글자 0.9375rem = 15px(메디노트 --fs-sub), 브라우저 글자 크기 설정을 따름', st.bodySize === '15px', st.bodySize);
     noErr('글꼴·색', page); await ctx.close();
   }
@@ -598,7 +598,7 @@ const overflow = (page) => page.evaluate(() => {
       const card = document.querySelector('#panel-search ul.feed-grid > li button');
       return { bar: cs(bar).backgroundColor, on: cs(on).color, off: cs(off).color, hero: cs(hero).backgroundColor, card: cs(card).backgroundColor };
     });
-    ck('다크: 하단 탭 막대(surface) · 선택된 탭 글씨(pri) · 안 선택(info) · 히어로(pri-soft) · 카드(surface)가 토큰 색', c.bar === rgb('surface', 'dark') && c.on === rgb('pri', 'dark') && c.off === rgb('info', 'dark') && c.hero === rgb('pri-soft', 'dark') && c.card === rgb('surface', 'dark'), { c, want: { bar: rgb('surface', 'dark'), on: rgb('pri', 'dark'), off: rgb('info', 'dark'), hero: rgb('pri-soft', 'dark') } });
+    ck('다크: 하단 탭 막대(surface) · 선택된 탭 글씨(pri) · 안 선택(info) · 첫 화면 띠(hero) · 카드(surface)가 토큰 색', c.bar === rgb('surface', 'dark') && c.on === rgb('pri', 'dark') && c.off === rgb('info', 'dark') && c.hero === rgb('hero', 'dark') && c.card === rgb('surface', 'dark'), { c, want: { bar: rgb('surface', 'dark'), on: rgb('pri', 'dark'), off: rgb('info', 'dark'), hero: rgb('hero', 'dark') } });
     await snap(page, 'r_phone_dark');
     noErr('반응형 다크', page); await ctx.close();
   }
@@ -1414,12 +1414,35 @@ const overflow = (page) => page.evaluate(() => {
     await page.fill('#q', '오메프라졸'); await page.waitForTimeout(350);
     const b = await heroState(page);
     ck(`${w}: 검색어를 쓰면 안내(제목·예시 칩·도움말)가 접히고 입력 칸은 그대로 화면 안에 있음`, b.wrapW <= 2 && b.wrapH <= 2 && !b.chipShown && !b.hintShown && b.qTop >= 0 && b.qBottom <= b.barTop, b);
-    ck(`${w}: 안내를 접어도 "어떤 성분을 찾으세요?" 는 구역 이름으로 남음(화면 읽기용)`, (await page.getByRole('region', { name: '어떤 성분을 찾으세요?' }).count()) === 1);
+    ck(`${w}: 안내를 접어도 "약 이름·분류·코드를 …" 제목은 구역 이름으로 남음(화면 읽기용)`, (await page.getByRole('region', { name: '약 이름·분류·코드를 한 번에 찾는 약무용어 사전' }).count()) === 1);
     ck(`${w}: 첫 결과 카드가 첫 화면에서 하단 탭 막대 위에 통째로 보임`, !!b.card && b.card.top >= 0 && b.card.bottom <= b.barTop, b);
     await page.getByRole('button', { name: '검색어 지우기' }).tap(); await page.waitForTimeout(250);
     const c = await heroState(page);
     ck(`${w}: 검색어를 지우면 안내가 다시 펼쳐지고 포커스는 입력 칸`, c.titleH > 20 && c.chipShown && c.hintShown && (await page.evaluate(() => document.activeElement.id)) === 'q', c);
     noErr(`${w} 검색 안내 접기`, page); await ctx.close();
+  }
+
+  // 20-1b. 첫 화면 안내: 무엇인지 한 줄 · 초안 표시 · 할 일 네 칸 · 약사 검수 참여 길
+  for (const [w, h, o] of [[390, 844, { touch: true, mobile: true }], [1366, 900, {}]]) {
+    const { ctx, page } = await open(browser, w, h, o);
+    const hero = await page.locator(HERO).innerText();
+    ck(`첫 화면(${w}): 무엇인지 한 줄 · 누구를 위한 것인지 · "약사 검수 전 초안"이 띠 안에 있음`, ['약무용어 사전', '약사 · 약학대학생용', '약사 검수 전 초안'].every((t) => hero.includes(t)), hero.slice(0, 160));
+    const go = await page.locator('#todo [data-go]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { k: e.dataset.go, w: Math.round(r.width), h: Math.round(r.height) }; }));
+    ck(`첫 화면(${w}): 할 일 네 칸(국내 제품 · 약사법 용어 · 최근 승인·임상 · AI 답변 점검), 누르는 면 44px 이상`, JSON.stringify(go.map((x) => x.k)) === JSON.stringify(['product', 'law', 'new', 'verify']) && go.every((x) => x.w >= 44 && x.h >= 44), go);
+    const inv = await page.locator('#review-invite').boundingBox();
+    if (w > 1000) ck('첫 화면(PC 1366×900): 약사 검수 참여 길이 스크롤 없이 보임', !!inv && inv.y + inv.height <= 900, inv);
+    for (const x of go) {
+      await page.locator(`#todo [data-go="${x.k}"]`).click(); await page.waitForTimeout(150);
+      const st = await page.evaluate((k) => ({ sel: document.getElementById('tab-' + k).getAttribute('aria-selected'), act: document.activeElement.id, vis: !document.getElementById('panel-' + k).hidden }), x.k);
+      ck(`첫 화면(${w}): "${x.k}" 칸을 누르면 그 화면이 열리고 포커스가 그 탭으로 감`, st.sel === 'true' && st.vis && st.act === 'tab-' + x.k, st);
+      await tabTo(page, '사전 검색');
+    }
+    await page.fill('#q', '오메프라졸'); await page.waitForTimeout(250);
+    ck(`첫 화면(${w}): 검색어를 쓰면 할 일 칸과 참여 안내가 접혀 결과가 먼저 보임`, (await page.locator('#todo, #review-invite').count()) === 0);
+    await page.fill('#q', ''); await page.waitForTimeout(150);
+    await page.getByRole('button', { name: '약사 검수 참여하기' }).click(); await page.waitForTimeout(300);
+    ck(`첫 화면(${w}): "약사 검수 참여하기"를 누르면 참여 카드가 펼쳐지고 초점이 그 카드로 감`, (await page.evaluate(() => document.activeElement.id)) === 'about-pharmacist' && (await page.locator('[data-review-work]').count()) === 1);
+    noErr(`첫 화면(${w})`, page); await ctx.close();
   }
 
   // 20-2. 넓은 화면(태블릿 768 · 데스크톱 1280)에서는 안내를 접지 않음
